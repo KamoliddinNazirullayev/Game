@@ -6,6 +6,8 @@ import Sheet from '../components/Sheet.jsx';
 import GoalForm from '../components/GoalForm.jsx';
 import GoalRow, { GOAL_STATUS } from '../components/GoalRow.jsx';
 import GoalProgress from '../components/GoalProgress.jsx';
+import GoalReadiness from '../components/GoalReadiness.jsx';
+import { LEVELS } from '../components/GoalForm.jsx';
 import ProjectForm, { PROJECT_STATUS } from '../components/ProjectForm.jsx';
 import ValueForm from '../components/ValueForm.jsx';
 import TaskRow from '../components/TaskRow.jsx';
@@ -64,11 +66,15 @@ export default function GoalDetail({ id, areas = [] }) {
         </div>
         <p className="muted small">
           <a className="plain-link" href={`#/areas/${g.area_key}`}>{g.area_name}</a>
-          {' · '}{GOAL_STATUS[g.status]} · ustuvorlik: {PRIORITY[g.priority]}
+          {' · '}{LEVELS[g.level]} · {GOAL_STATUS[g.status]} · ustuvorlik: {PRIORITY[g.priority]}
           {g.target_date && <> · muddat {dateWithYear(g.target_date)}</>}
+          {g.review_date && <> · ko'rib chiqish {dateWithYear(g.review_date)}</>}
         </p>
+        {g.measure && <p className="muted small">O'lchov: {g.measure}</p>}
         {g.description && <p>{g.description}</p>}
       </header>
+
+      {(['active', 'paused'].includes(g.status) || g.is_focus) && <GoalReadiness goal={g} onChanged={load} />}
 
       <section className="card">
         <GoalProgress goal={g} large />

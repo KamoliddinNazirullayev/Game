@@ -9,6 +9,7 @@ export async function getSettings() {
 // Foydalanuvchi o'zgartira oladigan sozlamalar va ularning chegaralari
 const EDITABLE = {
   daily_capacity_min: (v) => int(v, 30, 16 * 60),
+  small_capacity_min: (v) => int(v, 0, 8 * 60),
   max_mit: (v) => int(v, 1, 5),
   reminders_enabled: (v) => {
     if (typeof v !== 'boolean') throw new HttpError(400, "Qiymat true yoki false bo'lishi kerak");

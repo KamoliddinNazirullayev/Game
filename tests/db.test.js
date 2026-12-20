@@ -196,7 +196,8 @@ test('DB', { skip }, async (t) => {
   await t.test('Maqsadlar: takliflar, metrika progressi, ierarxiya, loyihalar', async () => {
     const h = cookie();
     const sugg = await call('goals/suggestions', { headers: h });
-    assert.equal(sugg.body.suggestions.length, 9);
+    assert.equal(sugg.body.suggestions.length, 12);
+    assert.equal(sugg.body.suggestions.filter((s) => s.focus).length, 3, 'fokus takliflari');
     const [{ g0 }] = await query('SELECT COUNT(*)::int AS g0 FROM lifeos.goals');
     assert.equal(g0, 0, 'takliflar o\'zi maqsad yaratmaydi');
 
@@ -418,7 +419,7 @@ test('DB', { skip }, async (t) => {
     assert.equal(fromInbox.status, 'planned');
 
     assert.equal(added.body.capacity.planned_min, 410);
-    assert.equal(added.body.capacity.over, true, '410 > 360 daqiqa sig\'im');
+    assert.equal(added.body.capacity.over, true, '410 > 240 daqiqa sig\'im');
     assert.equal(added.body.capacity.unestimated, 1);
     const cap = await call('settings', { method: 'PATCH', headers: h, body: { daily_capacity_min: 480, timezone: 'UTC' } });
     assert.equal(cap.body.settings.daily_capacity_min, 480);
@@ -436,7 +437,7 @@ test('DB', { skip }, async (t) => {
     assert.equal(far.statusCode, 400);
     const tomorrow = await call('plan', { headers: h, query: { day: addDays(day, 1) } });
     assert.equal(tomorrow.statusCode, 200);
-    await call('settings', { method: 'PATCH', headers: h, body: { daily_capacity_min: 360 } });
+    await call('settings', { method: 'PATCH', headers: h, body: { daily_capacity_min: 240 } });
   });
 
   await t.test('Kechki review: natijalar, ko\'chirish, snapshot', async () => {
@@ -485,6 +486,9 @@ test('DB', { skip }, async (t) => {
     const { weekStart } = await import('../api/_lib/habits.js');
     const day = todayFn('Asia/Tashkent');
     const start = weekStart(day);
+    // Sana chegarasiga bog'liq bo'lmasin: shu hafta sog'liq odati bajarilgan
+    const [hab] = await query("SELECT h.id FROM lifeos.habits h JOIN lifeos.life_areas a ON a.id = h.area_id WHERE a.key = 'health' AND h.archived_at IS NULL ORDER BY h.id LIMIT 1");
+    assert.equal((await call(`habits/${hab.id}/log`, { method: 'POST', headers: h, body: {} })).statusCode, 200);
     const g = await call('reviews/weekly', { headers: h });
     assert.equal(g.statusCode, 200);
     assert.equal(g.body.week, start);
@@ -561,6 +565,76 @@ test('DB', { skip }, async (t) => {
     } finally {
       globalThis.fetch = realFetch;
     }
+  });
+
+  await t.test('v2.0: maqsad darajalari, faol fokus va tekshiruv', async () => {
+    const h = cookie();
+    const [{ level }] = await query("SELECT level FROM lifeos.goals WHERE title = '15 ta faol mijoz'");
+    assert.equal(level, 'milestone', 'ota-maqsadli maqsad bosqich hisoblanadi');
+    const settings = (await call('settings', { headers: h })).body.settings;
+    assert.equal(settings.daily_capacity_min, 240);
+    assert.equal(settings.small_capacity_min, 120);
+
+    const areasRes = await call('areas', { headers: h });
+    const biz = areasRes.body.areas.find((a) => a.key === 'business');
+    const raw = await call('goals', { method: 'POST', headers: h, body: { area_id: biz.id, title: 'Mijoz jalb qilish tizimi', suggestion_key: 'focus-acquisition' } });
+    assert.equal(raw.body.goal.level, 'long_term');
+    assert.equal(raw.body.goal.readiness.ready, false);
+    assert.deepEqual(raw.body.goal.readiness.missing, ['measure', 'baseline', 'target', 'deadline', 'next_step']);
+    assert.equal(raw.body.goal.progress, null, 'to\u2018liq bo\u2018lmagan maqsadda progress yo\u2018q');
+    const gid = raw.body.goal.id;
+    const notReady = await call(`goals/${gid}/focus`, { method: 'POST', headers: h });
+    assert.equal(notReady.statusCode, 400);
+    assert.deepEqual(notReady.body.missing, raw.body.goal.readiness.missing);
+
+    const upd = await call(`goals/${gid}`, { method: 'PATCH', headers: h, body: { measure: 'Oyiga yangi mijozlar', baseline_value: 0, target_value: 3, unit: 'mijoz', review_date: '2027-03-31' } });
+    assert.deepEqual(upd.body.goal.readiness.missing, ['next_step']);
+    await call('tasks', { method: 'POST', headers: h, body: { title: '20 ta lead ro\u2018yxati', goal_id: gid } });
+    const ok = await call(`goals/${gid}/focus`, { method: 'POST', headers: h });
+    assert.equal(ok.statusCode, 200);
+    assert.equal(ok.body.goal.is_focus, true);
+    assert.equal(ok.body.goal.readiness.ready, true);
+
+    // 3 tadan ortiq fokus yo'q
+    const mk = async (title) => {
+      const g = await call('goals', { method: 'POST', headers: h, body: { area_id: biz.id, title, measure: 'x', baseline_value: 0, target_value: 1, target_date: '2027-06-30' } });
+      await call('tasks', { method: 'POST', headers: h, body: { title: `${title} qadam`, goal_id: g.body.goal.id } });
+      return g.body.goal.id;
+    };
+    const a = await mk('Fokus A'), b = await mk('Fokus B'), c = await mk('Fokus C');
+    assert.equal((await call(`goals/${a}/focus`, { method: 'POST', headers: h })).statusCode, 200);
+    assert.equal((await call(`goals/${b}/focus`, { method: 'POST', headers: h })).statusCode, 200);
+    assert.equal((await call(`goals/${c}/focus`, { method: 'POST', headers: h })).statusCode, 409);
+    const focus = await call('goals?status=focus', { headers: h });
+    assert.deepEqual(focus.body.goals.map((g) => g.title), ['Mijoz jalb qilish tizimi', 'Fokus A', 'Fokus B']);
+    await call(`goals/${a}/focus`, { method: 'DELETE', headers: h });
+    await call(`goals/${b}`, { method: 'PATCH', headers: h, body: { status: 'dropped' } });
+    assert.equal((await call('goals?status=focus', { headers: h })).body.goals.length, 1, 'voz kechilgan maqsad fokusdan chiqadi');
+    const sugg = await call('goals/suggestions', { headers: h });
+    assert.ok(!sugg.body.suggestions.some((s) => s.key === 'focus-acquisition'));
+    for (const id of [a, b, c]) await query('UPDATE lifeos.goals SET archived_at = now() WHERE id = $1', [id]);
+    await query("UPDATE lifeos.tasks SET archived_at = now() WHERE title LIKE 'Fokus % qadam'");
+  });
+
+  await t.test('v2.0: audit raqamlari faqat tasdiqlansa metrikaga aylanadi', async () => {
+    const h = cookie();
+    const list = await call('metrics/suggestions', { headers: h });
+    assert.equal(list.statusCode, 200);
+    assert.ok(list.body.suggestions.some((s) => s.key === 'tbc-loan'));
+    const before = (await call('metrics', { headers: h })).body.metrics.length;
+    const future = await call('metrics/suggestions/tbc-loan', { method: 'POST', headers: h, body: { accept: true, value: 4800000, measured_on: '2099-01-01' } });
+    assert.equal(future.statusCode, 400);
+    const acc = await call('metrics/suggestions/tbc-loan', { method: 'POST', headers: h, body: { accept: true, value: 4800000 } });
+    assert.equal(acc.body.metric.current_value, 4800000, 'foydalanuvchi tuzatgan qiymat');
+    assert.equal(acc.body.metric.direction, 'down');
+    const [v] = await query('SELECT source FROM lifeos.metric_values WHERE metric_id = $1', [acc.body.metric.id]);
+    assert.equal(v.source, 'audit');
+    assert.ok(!acc.body.suggestions.some((s) => s.key === 'tbc-loan'));
+    const no = await call('metrics/suggestions/rent', { method: 'POST', headers: h, body: { accept: false } });
+    assert.equal(no.body.metric, null);
+    assert.ok(!no.body.suggestions.some((s) => s.key === 'rent'));
+    assert.equal((await call('metrics', { headers: h })).body.metrics.length, before + 1);
+    assert.equal((await call('metrics/suggestions/nope', { method: 'POST', headers: h, body: {} })).statusCode, 404);
   });
 
   await closeDb();

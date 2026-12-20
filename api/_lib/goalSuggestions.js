@@ -12,3 +12,16 @@ export const GOAL_SUGGESTIONS = [
   { key: 'diversify', area: 'finance', title: 'Daromad manbalarini diversifikatsiya qilish', source: 'Daromad manbalarini diversifikatsiya qilish' },
   { key: 'financial-freedom', area: 'finance', title: 'Moliyaviy erkinlikka erishish', source: 'Moliyaviy erkinlikka erishish' },
 ];
+
+// v2.0 spec (bo'lim 5): taklif qilingan faol fokuslar. Avtomatik tasdiqlanmaydi; raqamlarni foydalanuvchi kiritadi.
+export const FOCUS_SUGGESTIONS = [
+  { key: 'focus-acquisition', focus: true, area: 'business', title: "Synonym uchun bashorat qilinadigan mijoz jalb qilish tizimi",
+    description: "Maqsadli segmentlar, prospektlar bazasi, outbound taklif, savdo jarayoni, CRM va konversiya tahlili.",
+    measure: "Oyiga yangi mijozlar soni", unit: 'mijoz', source: "1. Synonym Agency uchun bashorat qilinadigan mijoz jalb qilish tizimini qurish" },
+  { key: 'focus-finance', focus: true, area: 'finance', title: 'Shaxsiy moliyani tartibga solish va barqarorlik',
+    description: "Shaxsiy va biznes moliyasini ajratish, xarajatlarni yozish, qarzni yopish rejasi, favqulodda zaxira.",
+    measure: "Qarz qoldig'i yoki zaxira summasi", source: "2. Shaxsiy moliyani tartibga solish va moliyaviy barqarorlik" },
+  { key: 'focus-health', focus: true, area: 'health', title: 'Salomatlik, energiya va kundalik izchillik',
+    description: "Shifokor ko'rigi, uyqu tartibi, muntazam ovqatlanish, mos jismoniy faollik, vazn va energiyani kuzatish.",
+    measure: "Vazn (kg) va o'rtacha energiya", source: "3. Salomatlik, energiya va kundalik izchillikni yaxshilash" },
+];

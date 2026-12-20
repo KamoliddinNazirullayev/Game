@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import Sheet from '../components/Sheet.jsx';
+import AuditNumbers from '../components/AuditNumbers.jsx';
 
 export default function Areas({ areas, reload }) {
   const [adding, setAdding] = useState(false);
@@ -29,6 +30,7 @@ export default function Areas({ areas, reload }) {
           })}
         </div>
       )}
+      {areas && <AuditNumbers areas={areas} onChanged={reload} />}
       {areas && <button className="link add-area" onClick={() => setAdding(true)}>+ Yangi yo'nalish</button>}
       {adding && (
         <Sheet title="Yangi yo'nalish" onClose={() => setAdding(false)}>

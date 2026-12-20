@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api.js';
 
 const PRIORITIES = [[1, 'Yuqori'], [2, "O'rta"], [3, 'Past']];
+export const LEVELS = { long_term: 'Uzoq muddatli', milestone: 'Bosqich (yillik/choraklik)' };
 const strOrEmpty = (v) => (v === null || v === undefined ? '' : String(v));
 const toNum = (s) => {
   if (String(s).trim() === '') return null;
@@ -30,6 +31,9 @@ export default function GoalForm({ areas, goal, initial = {}, defaultAreaId, def
     start_date: src.start_date || '',
     target_date: src.target_date || '',
     priority: src.priority || 2,
+    level: src.level || 'long_term',
+    measure: src.measure || '',
+    review_date: src.review_date || '',
   }));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -53,6 +57,7 @@ export default function GoalForm({ areas, goal, initial = {}, defaultAreaId, def
       parent_id: f.parent_id ? Number(f.parent_id) : null, metric_id: f.metric_id ? Number(f.metric_id) : null,
       target_value: target, baseline_value: base, start_date: f.start_date || null, target_date: f.target_date || null,
       priority: Number(f.priority), unit: f.metric_id ? null : f.unit.trim() || null,
+      level: f.parent_id ? 'milestone' : f.level, measure: f.measure.trim() || null, review_date: f.review_date || null,
     };
     if (!f.metric_id) body.current_value = cur;
     if (!goal && initial.key) body.suggestion_key = initial.key;
@@ -87,9 +92,17 @@ export default function GoalForm({ areas, goal, initial = {}, defaultAreaId, def
           {parents.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
         </select>
       </label>
+      {!f.parent_id && (
+        <label className="field"><span>Daraja</span>
+          <select value={f.level} onChange={set('level')}>{Object.entries(LEVELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+        </label>
+      )}
 
       <fieldset className="group">
         <legend>Raqamli natija</legend>
+        <label className="field"><span>Qanday o'lchanadi</span>
+          <input value={f.measure} onChange={set('measure')} maxLength={200} placeholder="Masalan: oyiga yangi mijozlar soni" />
+        </label>
         <label className="field"><span>Metrikaga bog'lash</span>
           <select value={f.metric_id} onChange={set('metric_id')}>
             <option value="">Bog'lanmagan — qiymatni qo'lda yangilayman</option>
@@ -111,6 +124,7 @@ export default function GoalForm({ areas, goal, initial = {}, defaultAreaId, def
         <label className="field"><span>Boshlanish</span><input type="date" value={f.start_date} onChange={set('start_date')} /></label>
         <label className="field"><span>Muddat</span><input type="date" value={f.target_date} onChange={set('target_date')} /></label>
       </div>
+      <label className="field"><span>Ko'rib chiqish sanasi</span><input type="date" value={f.review_date} onChange={set('review_date')} /></label>
       <label className="field"><span>Tavsif (ixtiyoriy)</span><textarea value={f.description} onChange={set('description')} maxLength={2000} /></label>
       {error && <p className="error">{error}</p>}
       <button className="btn wide" disabled={busy}>{busy ? 'Saqlanmoqda…' : submitLabel || (goal ? 'Saqlash' : "Maqsadni qo'shish")}</button>

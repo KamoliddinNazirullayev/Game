@@ -619,3 +619,16 @@ a.stale { color: var(--danger); }
   .layout:has(.timer-bar) .main { padding-bottom: 120px; }
   .layout:has(.timer-bar) .action-bar { bottom: 88px; }
 }
+
+/* v2.0: maqsad tekshiruvi va faol fokus */
+.checklist { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.checklist li { display: flex; gap: 8px; align-items: baseline; font-size: 14px; }
+.checklist li.ok { color: var(--muted); }
+.checklist li.miss { font-weight: 600; }
+.checklist .mark { width: 16px; flex: none; text-align: center; }
+.checklist li.ok .mark { color: var(--accent-strong); }
+.section-note { margin: -4px 0 8px; }
+.focus-slots { display: flex; gap: 6px; margin: 4px 0 10px; }
+.focus-slots span { flex: 1; height: 4px; border-radius: 4px; background: var(--fill); }
+.focus-slots span.on { background: var(--accent-strong); }
+.audit-input { width: 110px; flex: none; }
