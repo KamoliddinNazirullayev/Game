@@ -275,6 +275,23 @@ export const MIGRATIONS = [
       `INSERT INTO lifeos.settings (key, value) VALUES ('small_capacity_min', '120'::jsonb) ON CONFLICT (key) DO NOTHING`,
     ],
   },
+  {
+    version: 6,
+    name: 'projects_outcome_task_kind',
+    statements: [
+      // v2.0: loyiha natijasi, ustuvorligi, ko'rib chiqish sanasi; vazifa turi (natija / qo'llab-quvvatlash)
+      'ALTER TABLE lifeos.projects ADD COLUMN IF NOT EXISTS outcome TEXT',
+      'ALTER TABLE lifeos.projects ADD COLUMN IF NOT EXISTS priority SMALLINT NOT NULL DEFAULT 2',
+      `DO $$ BEGIN
+         ALTER TABLE lifeos.projects ADD CONSTRAINT projects_priority_check CHECK (priority BETWEEN 1 AND 3);
+       EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+      'ALTER TABLE lifeos.projects ADD COLUMN IF NOT EXISTS review_date DATE',
+      "ALTER TABLE lifeos.tasks ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'outcome'",
+      `DO $$ BEGIN
+         ALTER TABLE lifeos.tasks ADD CONSTRAINT tasks_kind_check CHECK (kind IN ('outcome','maintenance'));
+       EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;

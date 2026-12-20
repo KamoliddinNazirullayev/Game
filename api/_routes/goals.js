@@ -1,6 +1,7 @@
 import { HttpError, text, int, num, isoDate, oneOf } from '../_lib/http.js';
 import { query } from '../_lib/db.js';
 import { GOAL_SUGGESTIONS, FOCUS_SUGGESTIONS } from '../_lib/goalSuggestions.js';
+import { listProjects } from './projects.js';
 import { readiness } from '../_lib/goalReadiness.js';
 
 const ALL_SUGGESTIONS = [...GOAL_SUGGESTIONS, ...FOCUS_SUGGESTIONS];
@@ -189,8 +190,7 @@ export default async function goals(req, res, [idPart, action]) {
     const goal = await getGoal(id);
     const [children, projects] = await Promise.all([
       query(`${LIST_SQL} AND g.parent_id = $1 ORDER BY g.priority, g.id`, [id]),
-      query(`SELECT id, area_id, goal_id, title, description, status, start_date, target_date, completed_at
-             FROM lifeos.projects WHERE goal_id = $1 AND archived_at IS NULL ORDER BY (status IN ('done','dropped')), id`, [id]),
+      listProjects({ goalId: id }),
     ]);
     return res.status(200).json({ goal, children: children.map(withProgress), projects });
   }

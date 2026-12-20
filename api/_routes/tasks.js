@@ -5,9 +5,10 @@ import { getSettings } from './settings.js';
 
 const STATUSES = ['inbox', 'planned', 'in_progress', 'done', 'cancelled'];
 const VIEWS = ['inbox', 'today', 'upcoming', 'done', 'open'];
+export const KINDS = ['outcome', 'maintenance'];
 
 export const TASK_SELECT = `
-  SELECT t.id, t.title, t.description, t.priority, t.due_date, t.estimate_min, t.status, t.completed_at, t.created_at,
+  SELECT t.id, t.title, t.description, t.priority, t.due_date, t.estimate_min, t.status, t.kind, t.completed_at, t.created_at,
     t.area_id, a.key AS area_key, a.name AS area_name,
     t.goal_id, g.title AS goal_title, t.project_id, p.title AS project_title,
     (SELECT COALESCE(SUM(minutes), 0)::int FROM lifeos.time_entries e WHERE e.task_id = t.id) AS spent_min
@@ -55,6 +56,7 @@ async function readFields(body, current) {
   if (has('description')) f.description = text(body.description, { max: 4000, required: false });
   if (has('priority')) f.priority = body.priority === undefined ? 2 : int(body.priority, 1, 3);
   if (has('due_date')) f.due_date = isoDate(body.due_date, { required: false });
+  if (has('kind')) f.kind = oneOf(body.kind, KINDS, current ? undefined : 'outcome');
   if (has('estimate_min')) f.estimate_min = body.estimate_min ? int(body.estimate_min, 1, 24 * 60) : null;
   if (has('project_id')) {
     f.project_id = body.project_id ? int(body.project_id, 1, 1e9) : null;
@@ -110,9 +112,9 @@ export default async function tasks(req, res, [idPart]) {
       // Muddat berilgan vazifa rejalashtirilgan, aks holda inbox'ga tushadi
       const status = f.status || (f.due_date ? 'planned' : 'inbox');
       const [row] = await query(
-        `INSERT INTO lifeos.tasks (title, description, priority, due_date, estimate_min, area_id, goal_id, project_id, status, completed_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $9 = 'done' THEN now() END) RETURNING id`,
-        [f.title, f.description, f.priority, f.due_date, f.estimate_min, f.area_id, f.goal_id, f.project_id, status],
+        `INSERT INTO lifeos.tasks (title, description, priority, due_date, estimate_min, area_id, goal_id, project_id, status, completed_at, kind)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $9 = 'done' THEN now() END, $10) RETURNING id`,
+        [f.title, f.description, f.priority, f.due_date, f.estimate_min, f.area_id, f.goal_id, f.project_id, status, f.kind],
       );
       return res.status(201).json({ task: await getTask(row.id) });
     }

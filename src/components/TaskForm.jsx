@@ -13,6 +13,7 @@ export default function TaskForm({ task, areas, onSaved, onClose }) {
   const [f, setF] = useState({
     title: task.title, description: task.description || '', area_id: String(task.area_id || ''), goal_id: String(task.goal_id || ''),
     project_id: String(task.project_id || ''), priority: task.priority, due_date: task.due_date || '', estimate_min: String(task.estimate_min || ''), status: task.status,
+    kind: task.kind || 'outcome',
   });
   const [minutes, setMinutes] = useState('');
   const [error, setError] = useState('');
@@ -32,7 +33,7 @@ export default function TaskForm({ task, areas, onSaved, onClose }) {
       await api(`tasks/${task.id}`, {
         method: 'PATCH',
         body: {
-          title: f.title, description: f.description, priority: Number(f.priority), status: f.status,
+          title: f.title, description: f.description, priority: Number(f.priority), status: f.status, kind: f.kind,
           due_date: f.due_date || null, estimate_min: f.estimate_min ? Number(f.estimate_min) : null,
           area_id: f.area_id ? Number(f.area_id) : null, goal_id: f.goal_id ? Number(f.goal_id) : null, project_id: f.project_id ? Number(f.project_id) : null,
         },
@@ -84,6 +85,12 @@ export default function TaskForm({ task, areas, onSaved, onClose }) {
           <label className="field"><span>Muddat</span><input type="date" value={f.due_date} onChange={set('due_date')} /></label>
           <label className="field"><span>Taxminiy vaqt, daq</span><input value={f.estimate_min} onChange={set('estimate_min')} inputMode="numeric" placeholder="Ixtiyoriy" /></label>
         </div>
+        <label className="field"><span>Turi</span>
+          <select value={f.kind} onChange={set('kind')}>
+            <option value="outcome">Natija — maqsad yoki loyihani oldinga suradi</option>
+            <option value="maintenance">Qo'llab-quvvatlash — kundalik, zarur ish</option>
+          </select>
+        </label>
         <label className="field"><span>Loyiha</span>
           <select value={f.project_id} onChange={set('project_id')}>
             <option value="">Loyihasiz</option>

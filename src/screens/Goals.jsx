@@ -3,7 +3,8 @@ import { api } from '../api.js';
 import Sheet from '../components/Sheet.jsx';
 import GoalForm from '../components/GoalForm.jsx';
 import GoalRow from '../components/GoalRow.jsx';
-import ProjectForm, { PROJECT_STATUS } from '../components/ProjectForm.jsx';
+import ProjectPanel from '../components/ProjectPanel.jsx';
+import ProjectRow from '../components/ProjectRow.jsx';
 
 const MAX_FOCUS = 3;
 const FILTERS = [['open', 'Faol'], ['achieved', 'Erishilgan'], ['dropped', 'Voz kechilgan']];
@@ -38,6 +39,7 @@ export default function Goals({ areas = [] }) {
   const milestones = isOpen ? list.filter((g) => !g.is_focus && g.level === 'milestone') : [];
   const longTerm = isOpen ? list.filter((g) => !g.is_focus && g.level !== 'milestone') : [];
   const byArea = areas.map((a) => ({ area: a, goals: list.filter((g) => g.area_id === a.id) })).filter((x) => x.goals.length);
+  const stalled = projects.filter((p) => p.stalled).length;
   const close = () => setSheet(null);
   const saved = () => { close(); load(); };
 
@@ -140,17 +142,10 @@ export default function Goals({ areas = [] }) {
             <h2>Faol loyihalar</h2>
             <button className="link small" onClick={() => setSheet({ type: 'project' })}>+ Loyiha</button>
           </div>
+          {stalled > 0 && <p className="small error">{stalled} ta loyihada keyingi qadam yo'q.</p>}
           {projects.length === 0 ? <p className="muted small">Loyiha yo'q. Loyiha — maqsadga olib boradigan, boshi va oxiri bor ish.</p> : (
             <ul className="plain">
-              {projects.map((p) => (
-                <li key={p.id} className="row between">
-                  <button className="link-row" onClick={() => setSheet({ type: 'project', data: p })}>
-                    {p.title}
-                    <span className="muted small"> · {p.goal_title || p.area_name}</span>
-                  </button>
-                  <span className="tag">{PROJECT_STATUS[p.status]}</span>
-                </li>
-              ))}
+              {projects.map((p) => <ProjectRow key={p.id} project={p} onOpen={(x) => setSheet({ type: 'project', data: x })} />)}
             </ul>
           )}
         </section>
@@ -164,7 +159,7 @@ export default function Goals({ areas = [] }) {
       )}
       {sheet?.type === 'project' && (
         <Sheet title={sheet.data ? 'Loyiha' : 'Yangi loyiha'} onClose={close}>
-          <ProjectForm areas={areas} goals={goals || []} project={sheet.data} onSaved={saved} />
+          <ProjectPanel areas={areas} goals={goals || []} project={sheet.data} onSaved={saved} onChanged={load} />
         </Sheet>
       )}
     </>
