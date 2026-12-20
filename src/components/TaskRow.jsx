@@ -40,6 +40,7 @@ export default function TaskRow({ task: t, today, onOpen, onChanged, showContext
     showContext && (t.project_title || t.goal_title || t.area_name) && <span key="c">{t.project_title || t.goal_title || t.area_name}</span>,
     t.spent_min > 0 && <span key="s">{minutesLabel(t.spent_min)}{t.estimate_min ? ` / ${minutesLabel(t.estimate_min)}` : ''}</span>,
     !t.spent_min && t.estimate_min && <span key="e">reja {minutesLabel(t.estimate_min)}</span>,
+    !done && t.postponed_count >= 3 && <span key="p" className="overdue">{t.postponed_count} marta ko'chirilgan</span>,
   ].filter(Boolean);
 
   const open = () => onOpen?.(t);

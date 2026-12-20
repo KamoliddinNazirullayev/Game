@@ -3,6 +3,7 @@ import { api, haptic } from '../api.js';
 import { longDate, localToday, addDaysLocal } from '../format.js';
 import { targetLabel } from '../habits/util.js';
 import DailyPlan from '../components/DailyPlan.jsx';
+import Rollover from '../components/Rollover.jsx';
 
 const CHECK = <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2.2" /></svg>;
 
@@ -41,6 +42,8 @@ export default function Today({ areas = [] }) {
           </div>
         </div>
       </header>
+
+      {which === 'today' && <Rollover areas={areas} />}
 
       <DailyPlan key={day} day={day} isToday={which === 'today'} areas={areas} />
 

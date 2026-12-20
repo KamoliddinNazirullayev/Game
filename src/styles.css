@@ -640,3 +640,8 @@ a.stale { color: var(--danger); }
 .next-box { background: var(--fill); border-radius: 14px; padding: 12px; margin-bottom: 14px; }
 .next-box p { margin: 0 0 8px; }
 .next-box.stalled { background: var(--danger-soft); }
+.rollover-item { padding: 12px 0; border-top: 1px solid var(--line); }
+.rollover-item:first-child { border-top: 0; }
+.rollover-item p { margin: 6px 0 0; }
+.rollover-item .chips { margin-top: 8px; flex-wrap: wrap; }
+.pick-date { gap: 8px; margin-top: 8px; }

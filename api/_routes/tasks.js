@@ -4,11 +4,14 @@ import { today } from '../_lib/time.js';
 import { getSettings } from './settings.js';
 
 const STATUSES = ['inbox', 'planned', 'in_progress', 'done', 'cancelled'];
-const VIEWS = ['inbox', 'today', 'upcoming', 'done', 'open'];
+const VIEWS = ['inbox', 'today', 'upcoming', 'done', 'open', 'overdue', 'attention'];
+// Shu sondan ko'p ko'chirilgan vazifa qayta ko'rib chiqishga belgilanadi
+export const POSTPONE_FLAG = 3;
 export const KINDS = ['outcome', 'maintenance'];
 
 export const TASK_SELECT = `
   SELECT t.id, t.title, t.description, t.priority, t.due_date, t.estimate_min, t.status, t.kind, t.completed_at, t.created_at,
+    t.postponed_count, t.last_postponed_at,
     t.area_id, a.key AS area_key, a.name AS area_name,
     t.goal_id, g.title AS goal_title, t.project_id, p.title AS project_title,
     (SELECT COALESCE(SUM(minutes), 0)::int FROM lifeos.time_entries e WHERE e.task_id = t.id) AS spent_min
@@ -31,6 +34,8 @@ export async function listTasks({ view = 'open', day, areaId, goalId, projectId,
   if (view === 'upcoming') { where += ` AND ${OPEN} AND t.due_date > ${add(day)}`; order = 't.due_date, t.priority, t.id'; }
   if (view === 'done') { where += ` AND t.status = 'done'`; order = 't.completed_at DESC NULLS LAST, t.id DESC'; limit = 100; }
   if (view === 'open') where += ` AND ${OPEN}`;
+  if (view === 'overdue') { where += ` AND ${OPEN} AND t.due_date < ${add(day)}`; order = 't.due_date, t.priority, t.id'; }
+  if (view === 'attention') { where += ` AND ${OPEN} AND t.postponed_count >= ${POSTPONE_FLAG}`; order = 't.postponed_count DESC, t.id'; }
   if (areaId) where += ` AND t.area_id = ${add(areaId)}`;
   if (goalId) where += ` AND t.goal_id = ${add(goalId)}`;
   if (projectId) where += ` AND t.project_id = ${add(projectId)}`;
@@ -136,10 +141,15 @@ export default async function tasks(req, res, [idPart]) {
     if ('status' in f) f.completed_at = f.status === 'done' ? (current.completed_at || new Date().toISOString()) : null;
     // Inbox'dagi vazifaga muddat qo'yilsa, u rejalashtirilgan bo'ladi; muddat olib tashlansa, inbox'ga qaytmaydi
     if (!('status' in f) && current.status === 'inbox' && f.due_date) f.status = 'planned';
+    // Ko'chirish: ochiq vazifaning belgilangan muddati keyinroqqa surilsa yoki olib tashlansa (bekor qilish emas)
+    const OPEN_STATUSES = ['inbox', 'planned', 'in_progress'];
+    const postponed = 'due_date' in f && Boolean(current.due_date) && OPEN_STATUSES.includes(current.status)
+      && OPEN_STATUSES.includes(f.status ?? current.status) && (f.due_date === null || f.due_date > current.due_date);
     const keys = Object.keys(f);
     if (keys.length) {
+      const extra = postponed ? ', postponed_count = postponed_count + 1, last_postponed_at = now()' : '';
       await query(
-        `UPDATE lifeos.tasks SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, updated_at = now() WHERE id = $1`,
+        `UPDATE lifeos.tasks SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}${extra}, updated_at = now() WHERE id = $1`,
         [id, ...keys.map((k) => f[k])],
       );
     }
