@@ -4,6 +4,8 @@ import { sendToOwner } from '../_lib/telegram.js';
 import { today } from '../_lib/time.js';
 import { getSettings } from './settings.js';
 import { dayStats } from './reviews.js';
+import { weekStats } from '../_lib/weekly.js';
+import { weekStart } from '../_lib/habits.js';
 
 // Vercel cron (UTC): 03:00 = 08:00 Toshkent (ertalab), 16:00 = 21:00 (kechqurun), yakshanba 15:00 = 20:00 (haftalik).
 // Xabar faktlarga asoslanadi; reja tuzilgan yoki review yakunlangan bo'lsa, ortiqcha eslatma yuborilmaydi.
@@ -40,18 +42,33 @@ async function evening(day) {
   ];
 }
 
-const JOBS = { morning, evening };
+async function weeklyJob(day) {
+  const start = weekStart(day);
+  const [review] = await query("SELECT completed_at FROM lifeos.reviews WHERE type = 'weekly' AND period_start = $1", [start]);
+  if (review?.completed_at) return null;
+  const s = await weekStats(day, (await getSettings()).timezone);
+  const facts = [
+    s.totals.tasks_done && `bajarilgan vazifalar: ${s.totals.tasks_done}`,
+    s.totals.focus_min && `fokus: ${Math.round(s.totals.focus_min / 6) / 10} soat`,
+    s.neglected.length && `e'tiborsiz: ${s.neglected.join(', ')}`,
+  ].filter(Boolean);
+  return [
+    `<b>Haftalik review.</b> Hafta natijalari va keyingi hafta ustuvorliklari.${facts.length ? `\nBu hafta: ${facts.join('; ')}.` : ''}`,
+    'Review ochish',
+    '#/review/weekly',
+  ];
+}
+
+const JOBS = { morning, evening, weekly: weeklyJob };
 
 export default async function cron(req, res) {
   if (!process.env.CRON_SECRET || req.headers.authorization !== `Bearer ${process.env.CRON_SECRET}`) {
     throw new HttpError(401, "Ruxsat yo'q");
   }
   const job = req.query.job;
-  if (!['morning', 'evening', 'weekly'].includes(job)) throw new HttpError(400, "Noma'lum job");
+  if (!Object.hasOwn(JOBS, job)) throw new HttpError(400, "Noma'lum job");
   const settings = await getSettings();
   if (settings.reminders_enabled !== true) return res.status(200).json({ ok: true, skipped: 'reminders_disabled' });
-  // Haftalik review 7-bosqichda qo'shiladi
-  if (!JOBS[job]) return res.status(200).json({ ok: true, skipped: 'not_ready' });
   const msg = await JOBS[job](today(settings.timezone));
   if (!msg) return res.status(200).json({ ok: true, skipped: 'already_done' });
   await sendToOwner(...msg);

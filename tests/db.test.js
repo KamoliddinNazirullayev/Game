@@ -479,6 +479,39 @@ test('DB', { skip }, async (t) => {
     assert.ok(list.body.reviews.some((r) => r.period_start === day && r.energy === 7));
   });
 
+  await t.test('Haftalik review: statistika, e\'tiborsiz yo\'nalishlar, yakunlash', async () => {
+    const h = cookie();
+    const { today: todayFn, addDays } = await import('../api/_lib/time.js');
+    const { weekStart } = await import('../api/_lib/habits.js');
+    const day = todayFn('Asia/Tashkent');
+    const start = weekStart(day);
+    const g = await call('reviews/weekly', { headers: h });
+    assert.equal(g.statusCode, 200);
+    assert.equal(g.body.week, start);
+    assert.equal(g.body.stats.days.length, 7);
+    assert.equal(g.body.questions.length, 3);
+    const s = g.body.stats;
+    assert.ok(s.totals.tasks_done >= 1);
+    assert.ok(s.totals.daily_reviews >= 1);
+    assert.equal(s.totals.avg_energy, 7);
+    const health = s.areas.find((a) => a.key === 'health');
+    assert.equal(health.neglected, false, 'odat/vaqt bor yo\'nalish e\'tiborsiz emas');
+    const env = s.areas.find((a) => a.key === 'environment');
+    assert.equal(env.neglected, true);
+    assert.ok(s.neglected.includes(env.name));
+    assert.ok(Array.isArray(s.goals));
+
+    const byMid = await call('reviews/weekly', { headers: h, query: { week: addDays(start, 3) } });
+    assert.equal(byMid.body.week, start, 'haftaning istalgan kuni dushanbaga keltiriladi');
+    assert.equal((await call('reviews/weekly', { headers: h, query: { week: addDays(start, 7) } })).statusCode, 400);
+
+    const draft = await call('reviews/weekly', { method: 'PUT', headers: h, body: { answers: { results: '2 ta mijoz', neglected: 'Moliya', extra: 'x' } } });
+    assert.equal(draft.body.review.completed_at, null);
+    assert.deepEqual(draft.body.review.answers, { results: '2 ta mijoz', neglected: 'Moliya' });
+    const list = await call('reviews?type=weekly', { headers: h });
+    assert.equal(list.body.reviews[0].summary, '2 ta mijoz');
+  });
+
   await t.test('Cron: yoqilgan eslatmalar faktlarga asoslanadi va takrorlanmaydi', async () => {
     assert.equal((await call('cron', { query: { job: 'morning' } })).statusCode, 401);
     const auth = { authorization: 'Bearer cronsecret123' };
@@ -489,17 +522,22 @@ test('DB', { skip }, async (t) => {
       // Bugungi reja tuzilgan, review yakunlangan: ikkala eslatma ham kerak emas
       assert.equal((await call('cron', { query: { job: 'morning' }, headers: auth })).body.skipped, 'already_done');
       assert.equal((await call('cron', { query: { job: 'evening' }, headers: auth })).body.skipped, 'already_done');
-      assert.equal((await call('cron', { query: { job: 'weekly' }, headers: auth })).body.skipped, 'not_ready');
+      assert.equal((await call('cron', { query: { job: 'toString' }, headers: auth })).statusCode, 400);
       await query("UPDATE lifeos.reviews SET completed_at = NULL WHERE type = 'daily'");
       const ev = await call('cron', { query: { job: 'evening' }, headers: auth });
       assert.equal(ev.body.sent, true);
       assert.match(sent[0].text, /reja 1\/3/);
       assert.match(sent[0].reply_markup.inline_keyboard[0][0].web_app.url, /#\/review$/);
+      const wk = await call('cron', { query: { job: 'weekly' }, headers: auth });
+      assert.equal(wk.body.sent, true);
+      assert.match(sent[1].text, /e'tiborsiz: [^.]*Muhit/);
+      await call('reviews/weekly', { method: 'PUT', headers: cookie(), body: { complete: true } });
+      assert.equal((await call('cron', { query: { job: 'weekly' }, headers: auth })).body.skipped, 'already_done');
 
       const off = await call('settings', { method: 'PATCH', headers: cookie(), body: { reminders_enabled: false } });
       assert.equal(off.body.settings.reminders_enabled, false);
       assert.equal((await call('cron', { query: { job: 'evening' }, headers: auth })).body.skipped, 'reminders_disabled');
-      assert.equal(sent.length, 1);
+      assert.equal(sent.length, 2);
     } finally {
       globalThis.fetch = realFetch;
     }

@@ -5,6 +5,8 @@ import { isScheduled } from '../_lib/habits.js';
 import { getSettings } from './settings.js';
 import { TASK_SELECT } from './tasks.js';
 import { dayTotals } from './time.js';
+import { weekStats } from '../_lib/weekly.js';
+import { weekStart } from '../_lib/habits.js';
 
 // Kechki review (Review). Activity (nima qilindi) va natija (qanday o'tdi) alohida saqlanadi.
 // Snapshot: review yakunlangan paytdagi kun statistikasi, keyin tahlil uchun o'zgarmaydi.
@@ -80,6 +82,7 @@ export default async function reviews(req, res, [type, extra]) {
     return res.status(200).json({ reviews: rows });
   }
 
+  if (type === 'weekly' && !extra) return weekly(req, res, current, settings.timezone);
   if (type !== 'daily' || extra) throw new HttpError(404, 'Topilmadi');
   const day = isoDate(req.body?.day ?? req.query.day, { required: false }) || current;
   if (day > current) throw new HttpError(400, "Kelajakdagi kun uchun review yozilmaydi");
@@ -136,4 +139,40 @@ export default async function reviews(req, res, [type, extra]) {
     );
   }
   return res.status(200).json(await getDaily(day));
+}
+
+async function getWeekly(start, tz) {
+  const [review] = await query(
+    `SELECT id, period_start, period_end, answers, summary, snapshot, completed_at FROM lifeos.reviews
+     WHERE type = 'weekly' AND period_start = $1`,
+    [start],
+  );
+  return { week: start, review: review || null, questions: await template('weekly'), stats: await weekStats(start, tz) };
+}
+
+/** Haftalik review: hafta dushanbadan boshlanadi; joriy yoki o'tgan haftalar uchun. */
+async function weekly(req, res, current, tz) {
+  const raw = isoDate(req.body?.week ?? req.query.week, { required: false }) || current;
+  const start = weekStart(raw);
+  if (start > weekStart(current)) throw new HttpError(400, 'Kelajakdagi hafta uchun review yozilmaydi');
+  if (req.method === 'GET') return res.status(200).json(await getWeekly(start, tz));
+  if (req.method !== 'PUT') throw new HttpError(405, "Usul qo'llab-quvvatlanmaydi");
+
+  const body = req.body || {};
+  const answers = {};
+  for (const q of await template('weekly')) {
+    if (body.answers && q.key in body.answers) answers[q.key] = text(body.answers[q.key], { max: 4000, required: false });
+  }
+  const complete = Boolean(body.complete);
+  const snapshot = complete ? await weekStats(start, tz) : null;
+  await query(
+    `INSERT INTO lifeos.reviews (type, period_start, period_end, answers, summary, snapshot, completed_at)
+     VALUES ('weekly', $1, $2, $3::jsonb, $4, $5::jsonb, CASE WHEN $6 THEN now() END)
+     ON CONFLICT (type, period_start) DO UPDATE SET
+       answers = lifeos.reviews.answers || EXCLUDED.answers, summary = EXCLUDED.summary,
+       snapshot = COALESCE(EXCLUDED.snapshot, lifeos.reviews.snapshot),
+       completed_at = COALESCE(lifeos.reviews.completed_at, EXCLUDED.completed_at)`,
+    [start, addDays(start, 6), JSON.stringify(answers), answers.results ?? null, snapshot && JSON.stringify(snapshot), complete],
+  );
+  return res.status(200).json(await getWeekly(start, tz));
 }
