@@ -5,7 +5,6 @@ import Login from './screens/Login.jsx';
 import Today from './screens/Today.jsx';
 import Areas from './screens/Areas.jsx';
 import Settings from './screens/Settings.jsx';
-import Upcoming from './screens/Upcoming.jsx';
 import AreaDetail from './screens/AreaDetail.jsx';
 import MetricDetail from './screens/MetricDetail.jsx';
 import Goals from './screens/Goals.jsx';
@@ -14,6 +13,7 @@ import QuickAdd from './components/QuickAdd.jsx';
 import TimerBar from './components/TimerBar.jsx';
 import Tasks from './screens/Tasks.jsx';
 import Habits from './screens/Habits.jsx';
+import Review from './screens/Review.jsx';
 import { refreshTimer } from './timer.js';
 
 // Navigatsiya 4 bosqichli siklni takrorlaydi: Execution, Planning, Direction, Review
@@ -32,7 +32,7 @@ const SCREENS = {
   goals: (ctx) => (ctx.param ? <GoalDetail key={ctx.param} id={ctx.param} areas={ctx.areas || []} /> : <Goals areas={ctx.areas || []} />),
   areas: (ctx) => (ctx.param ? <AreaDetail key={ctx.param} areaKey={ctx.param} areas={ctx.areas || []} /> : <Areas areas={ctx.areas} reload={ctx.reloadAreas} />),
   metrics: (ctx) => <MetricDetail key={ctx.param} id={ctx.param} areas={ctx.areas || []} />,
-  review: () => <Upcoming title="Tahlil" stage={7} text="Kunlik va haftalik review'lar, metrika dinamikasi, haftalik statistika." />,
+  review: () => <Review />,
   settings: (ctx) => <Settings {...ctx} />,
 };
 

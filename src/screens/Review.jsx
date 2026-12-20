@@ -1,0 +1,189 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api, haptic } from '../api.js';
+import { longDate, localToday, addDaysLocal, minutesLabel, shortDate } from '../format.js';
+
+const OUTCOMES = [['done', 'Bajarildi'], ['partly', 'Qisman'], ['not_done', 'Bajarilmadi'], ['moved', 'Ertaga']];
+const SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+
+/** Tahlil: kechki review (bugun yoki o'tgan kun) va review'lar tarixi. Haftalik review 7-bosqichda. */
+export default function Review() {
+  const todayIso = localToday();
+  const [day, setDay] = useState(todayIso);
+  const [history, setHistory] = useState([]);
+  const loadHistory = useCallback(() => api('reviews?type=daily&limit=14').then((d) => setHistory(d.reviews)).catch(() => {}), []);
+  useEffect(() => { loadHistory(); }, [loadHistory]);
+
+  return (
+    <>
+      <header className="page-head">
+        <p className="eyebrow">Tahlil</p>
+        <div className="row between">
+          <h1>Kechki review</h1>
+          <div className="seg">
+            <button onClick={() => setDay(addDaysLocal(day, -1))} aria-label="Oldingi kun">‹</button>
+            <button className={day === todayIso ? 'on' : ''} onClick={() => setDay(todayIso)}>Bugun</button>
+            <button onClick={() => setDay(addDaysLocal(day, 1))} disabled={day >= todayIso} aria-label="Keyingi kun">›</button>
+          </div>
+        </div>
+        <p className="muted">{longDate(day)}</p>
+      </header>
+      <DailyReview key={day} day={day} onSaved={loadHistory} />
+      <History items={history} onPick={setDay} current={day} />
+      <section className="card muted-card">
+        <h2>Haftalik review</h2>
+        <p className="muted small">Hafta natijalari, e'tiborsiz qolgan yo'nalishlar va keyingi hafta ustuvorliklari 7-bosqichda qo'shiladi.</p>
+      </section>
+    </>
+  );
+}
+
+function DailyReview({ day, onSaved }) {
+  const [data, setData] = useState(null);
+  const [f, setF] = useState(null);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = useCallback(() => api(`reviews/daily?day=${day}`).then((d) => {
+    setData(d);
+    setF({
+      energy: d.review?.energy ?? null,
+      mood: d.review?.mood ?? null,
+      answers: Object.fromEntries(d.questions.map((q) => [q.key, d.review?.answers?.[q.key] || ''])),
+      outcomes: Object.fromEntries(d.items.map((t) => [t.id, { outcome: t.outcome || (t.status === 'done' ? 'done' : ''), reason: t.reason || '' }])),
+    });
+  }).catch((e) => setError(e.message)), [day]);
+  useEffect(() => { load(); }, [load]);
+
+  if (error && !data) return <p className="error">{error}</p>;
+  if (!data || !f) return <p className="muted">Yuklanmoqda…</p>;
+
+  const { stats, items, questions, review, plan } = data;
+  const setOutcome = (id, patch) => setF({ ...f, outcomes: { ...f.outcomes, [id]: { ...f.outcomes[id], ...patch } } });
+
+  async function save(complete) {
+    setBusy(true);
+    setError('');
+    setNotice('');
+    try {
+      const d = await api('reviews/daily', {
+        method: 'PUT',
+        body: {
+          day, energy: f.energy, mood: f.mood, answers: f.answers, complete,
+          outcomes: Object.entries(f.outcomes).map(([id, o]) => ({ task_id: Number(id), outcome: o.outcome || null, reason: o.reason })),
+        },
+      });
+      haptic(complete ? 'medium' : 'light');
+      setData(d);
+      setNotice(complete ? 'Kun yakunlandi.' : 'Saqlandi.');
+      window.dispatchEvent(new Event('lifeos:changed'));
+      onSaved?.();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <section className="card">
+        {plan?.intention && <p className="quote small">Niyat: {plan.intention}</p>}
+        <div className="review-stats">
+          <Stat label="Reja" value={stats.planned ? `${stats.done}/${stats.planned}` : '—'} />
+          <Stat label="Asosiy ishlar" value={stats.mit ? `${stats.mit_done}/${stats.mit}` : '—'} />
+          <Stat label="Fokus vaqti" value={stats.focus_min ? minutesLabel(stats.focus_min) : '—'} />
+          <Stat label="Odatlar" value={stats.habits_due ? `${stats.habits_done}/${stats.habits_due}` : '—'} />
+        </div>
+        {review?.completed_at && <p className="muted small">Yakunlangan. O'zgartirib, qayta saqlashingiz mumkin.</p>}
+      </section>
+
+      <section className="card">
+        <h2>Reja natijasi</h2>
+        {items.length === 0 ? (
+          <p className="muted small">Bu kun uchun reja tuzilmagan. <a href="#/today">Bugun sahifasida</a> rejaga ish qo'shing.</p>
+        ) : items.map((t) => {
+          const o = f.outcomes[t.id] || {};
+          const needReason = o.outcome && o.outcome !== 'done';
+          return (
+            <div className="outcome-row" key={t.id}>
+              <div className="task-title">{t.is_mit && <span className="mit-mark" title="Asosiy ish">★</span>}{t.title}</div>
+              <div className="chips">
+                {OUTCOMES.map(([k, l]) => (
+                  <button type="button" key={k} className={`chip ${o.outcome === k ? 'on' : ''}`} onClick={() => setOutcome(t.id, { outcome: o.outcome === k ? '' : k })}>{l}</button>
+                ))}
+              </div>
+              {needReason && (
+                <input className="reason" value={o.reason} onChange={(e) => setOutcome(t.id, { reason: e.target.value })} maxLength={500} placeholder="Sabab: nima to'sqinlik qildi?" aria-label="Sabab" />
+              )}
+            </div>
+          );
+        })}
+      </section>
+
+      <section className="card">
+        <h2>Holat</h2>
+        <Scale label="Energiya" value={f.energy} onChange={(v) => setF({ ...f, energy: v })} />
+        <Scale label="Kayfiyat" value={f.mood} onChange={(v) => setF({ ...f, mood: v })} />
+        {questions.map((q) => (
+          <label className="field" key={q.key}><span>{q.label}</span>
+            <textarea value={f.answers[q.key]} onChange={(e) => setF({ ...f, answers: { ...f.answers, [q.key]: e.target.value } })} maxLength={4000}
+              placeholder="Nima yaxshi o'tdi, nima o'rgandim, ertaga nimani boshqacha qilaman?" />
+          </label>
+        ))}
+        {review?.answers?.legacy_mood_1_5 && <p className="muted small">Eski ilovadagi kayfiyat: {review.answers.legacy_mood_1_5}/5</p>}
+        {error && <p className="error">{error}</p>}
+        {notice && <p className="notice">{notice}</p>}
+        <div className="row actions">
+          <button className="btn" onClick={() => save(true)} disabled={busy}>{review?.completed_at ? 'Qayta yakunlash' : 'Kunni yakunlash'}</button>
+          <button className="btn ghost" onClick={() => save(false)} disabled={busy}>Qoralama saqlash</button>
+        </div>
+      </section>
+    </>
+  );
+}
+
+function Stat({ label, value }) {
+  return <div><p className="stat">{value}</p><p className="muted small">{label}</p></div>;
+}
+
+function Scale({ label, value, onChange }) {
+  return (
+    <div className="field"><span>{label}{value ? `: ${value}/10` : ''}</span>
+      <div className="scale" role="radiogroup" aria-label={label}>
+        {SCALE.map((n) => (
+          <button type="button" key={n} role="radio" aria-checked={value === n} className={value === n ? 'on' : ''} onClick={() => onChange(value === n ? null : n)}>{n}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function History({ items, onPick, current }) {
+  if (!items.length) return null;
+  return (
+    <section className="card">
+      <h2>So'nggi kunlar</h2>
+      <div className="list">
+        {items.map((r) => {
+          const s = r.snapshot;
+          const facts = [
+            s?.planned ? `reja ${s.done}/${s.planned}` : null,
+            r.energy ? `energiya ${r.energy}` : null,
+            r.mood ? `kayfiyat ${r.mood}` : r.answers?.legacy_mood_1_5 ? `kayfiyat ${r.answers.legacy_mood_1_5}/5` : null,
+            !r.completed_at ? 'qoralama' : null,
+          ].filter(Boolean);
+          return (
+            <button key={r.id} className={`history-row ${r.period_start === current ? 'on' : ''}`} onClick={() => onPick(r.period_start)}>
+              <span className="history-day">{shortDate(r.period_start)}</span>
+              <span className="grow">
+                <span className="small">{facts.join(' · ') || '—'}</span>
+                {r.summary && <span className="muted small ellipsis">{r.summary}</span>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

@@ -92,12 +92,16 @@ export default function Settings({ via, onLogout }) {
       </section>
 
       <section className="card">
+        <h2>Rejalash va eslatmalar</h2>
+        {settings ? <PlanSettings settings={settings} onSaved={setSettings} /> : <p className="muted small">Yuklanmoqda…</p>}
+      </section>
+
+      <section className="card">
         <h2>Tizim</h2>
         {settings ? (
           <dl className="kv small">
             <div><dt>Vaqt zonasi</dt><dd>{settings.timezone}</dd></div>
             <div><dt>Hafta boshlanishi</dt><dd>{settings.week_start === 1 ? 'Dushanba' : settings.week_start}</dd></div>
-            <div><dt>Eslatmalar</dt><dd>{settings.reminders_enabled ? `${settings.reminder_morning} va ${settings.reminder_evening}` : '6-bosqichda yoqiladi'}</dd></div>
             <div><dt>Kirish usuli</dt><dd>{via === 'telegram' ? 'Telegram' : 'Brauzer (parol)'}</dd></div>
           </dl>
         ) : <p className="muted small">Yuklanmoqda…</p>}
@@ -106,5 +110,46 @@ export default function Settings({ via, onLogout }) {
         )}
       </section>
     </>
+  );
+}
+
+function PlanSettings({ settings, onSaved }) {
+  const [capacity, setCapacity] = useState(String(Math.round((settings.daily_capacity_min || 360) / 6) / 10));
+  const [msg, setMsg] = useState('');
+
+  async function save(body) {
+    setMsg('');
+    try {
+      const d = await api('settings', { method: 'PATCH', body });
+      onSaved(d.settings);
+      setMsg('Saqlandi');
+    } catch (e) {
+      setMsg(e.message);
+    }
+  }
+
+  function saveCapacity(e) {
+    e.preventDefault();
+    const h = Number(String(capacity).replace(',', '.'));
+    if (!Number.isFinite(h) || h < 0.5 || h > 16) return setMsg("Sig'im 0.5 dan 16 soatgacha");
+    save({ daily_capacity_min: Math.round(h * 60) });
+  }
+
+  return (
+    <div className="form">
+      <label className="check">
+        <input type="checkbox" checked={settings.reminders_enabled === true} onChange={(e) => save({ reminders_enabled: e.target.checked })} />
+        Telegram eslatmalari: {settings.reminder_morning} ertalabki reja, {settings.reminder_evening} kechki review
+      </label>
+      <p className="muted small">Reja tuzilgan yoki review yakunlangan bo'lsa, eslatma yuborilmaydi.</p>
+      <form className="row cap-form" onSubmit={saveCapacity}>
+        <label className="field grow"><span>Kunlik sig'im, soat</span>
+          <input inputMode="decimal" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+        </label>
+        <button className="btn sm">Saqlash</button>
+      </form>
+      <p className="muted small">Kunlik rejadagi ishlar bahosi shundan oshsa, ogohlantirish chiqadi.</p>
+      {msg && <p className="muted small">{msg}</p>}
+    </div>
   );
 }
