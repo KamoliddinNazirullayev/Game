@@ -1,4 +1,7 @@
 {
+  "rewrites": [
+    { "source": "/api/:path*", "destination": "/api/index?path=:path*" }
+  ],
   "crons": [
     { "path": "/api/cron?job=morning", "schedule": "0 3 * * *" },
     { "path": "/api/cron?job=evening", "schedule": "0 16 * * *" },

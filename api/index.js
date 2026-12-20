@@ -1,0 +1,49 @@
+import { HttpError } from './_lib/http.js';
+import { requireAuth } from './_lib/auth.js';
+import { ensureSchema } from './_lib/migrations.js';
+import session from './_routes/session.js';
+import areas from './_routes/areas.js';
+import settings from './_routes/settings.js';
+import exportRoute from './_routes/export.js';
+import legacy from './_routes/legacy.js';
+import bot from './_routes/bot.js';
+import cron from './_routes/cron.js';
+
+// Bitta serverless funksiya: barcha /api/* so'rovlari vercel.json orqali shu yerga keladi.
+// public = o'z autentifikatsiyasiga ega (sessiya, Telegram webhook siri, cron siri).
+const ROUTES = {
+  session: { handler: session, public: true },
+  bot: { handler: bot, public: true },
+  cron: { handler: cron, public: true },
+  areas: { handler: areas },
+  settings: { handler: settings },
+  export: { handler: exportRoute },
+  legacy: { handler: legacy },
+};
+
+export function routePath(req) {
+  const url = new URL(req.url || '/', 'http://local');
+  // Rewrite'dan keyin asl query parametrlari (masalan, ?job=morning) req.query'da bo'lmasa, URL'dan olinadi
+  req.query = { ...Object.fromEntries(url.searchParams), ...(req.query || {}) };
+  const fromQuery = req.query.path;
+  const raw = fromQuery !== undefined
+    ? (Array.isArray(fromQuery) ? fromQuery.join('/') : String(fromQuery))
+    : url.pathname.replace(/^\/api\/?/, '');
+  return raw.split('/').filter(Boolean);
+}
+
+export default async function handler(req, res) {
+  try {
+    const [name, ...rest] = routePath(req);
+    const route = ROUTES[name];
+    if (!route) throw new HttpError(404, 'Topilmadi');
+    if (!route.public) requireAuth(req);
+    if (name !== 'bot') await ensureSchema();
+    res.setHeader('Cache-Control', 'no-store');
+    await route.handler(req, res, rest);
+  } catch (e) {
+    const status = e.status || 500;
+    if (status === 500) console.error(e);
+    if (!res.headersSent) res.status(status).json({ error: status === 500 ? 'Server xatosi' : e.message });
+  }
+}

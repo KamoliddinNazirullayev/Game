@@ -11,13 +11,25 @@ export async function tg(method, payload) {
   return r.json();
 }
 
-export function sendToOwner(text, buttonText = "🎮 O'yinni ochish") {
+export function sendToOwner(text, buttonText = 'Life OS') {
   return tg('sendMessage', {
     chat_id: process.env.OWNER_ID,
     text,
     parse_mode: 'HTML',
     reply_markup: { inline_keyboard: [[{ text: buttonText, web_app: { url: appUrl() } }]] },
   });
+}
+
+/** Faylni egasiga Telegram hujjat sifatida yuboradi (Mini App ichida yuklab olish o'rniga). */
+export async function sendDocumentToOwner(filename, content, caption) {
+  const form = new FormData();
+  form.append('chat_id', String(process.env.OWNER_ID));
+  if (caption) form.append('caption', caption);
+  form.append('document', new Blob([content], { type: 'application/json' }), filename);
+  const r = await fetch(`https://api.telegram.org/bot${process.env.BOT_TOKEN}/sendDocument`, { method: 'POST', body: form });
+  const j = await r.json();
+  if (!j.ok) throw new Error(`Telegram: ${j.description || 'yuborilmadi'}`);
+  return j;
 }
 
 export const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
