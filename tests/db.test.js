@@ -637,5 +637,45 @@ test('DB', { skip }, async (t) => {
     assert.equal((await call('metrics/suggestions/nope', { method: 'POST', headers: h, body: {} })).statusCode, 404);
   });
 
+  await t.test('v2.0: loyiha natijasi, keyingi qadam va to\u2018xtab qolgan loyihalar', async () => {
+    const h = cookie();
+    const [goal] = await query("SELECT id FROM lifeos.goals WHERE title = 'Mijoz jalb qilish tizimi'");
+    const p = await call('projects', { method: 'POST', headers: h, body: { title: 'Outbound tizimi', goal_id: goal.id, outcome: '50 ta prospektli baza va 1 ta yangi mijoz', priority: 1, review_date: '2027-01-15' } });
+    assert.equal(p.statusCode, 201);
+    const pr = p.body.project;
+    assert.equal(pr.outcome, '50 ta prospektli baza va 1 ta yangi mijoz');
+    assert.equal(pr.priority, 1);
+    assert.equal(pr.review_date, '2027-01-15');
+    assert.equal(pr.stalled, true, 'keyingi qadamsiz faol loyiha to\u2018xtab qolgan');
+    assert.equal(pr.next_task_id, null);
+    assert.ok((await call('projects?status=stalled', { headers: h })).body.projects.some((x) => x.id === pr.id));
+
+    const low = await call('tasks', { method: 'POST', headers: h, body: { title: 'CRM ustunlarini tuzish', project_id: pr.id, priority: 3 } });
+    assert.equal(low.body.task.kind, 'outcome');
+    const high = await call('tasks', { method: 'POST', headers: h, body: { title: 'Segmentlar ro\u2018yxati', project_id: pr.id, priority: 1 } });
+    let cur = (await call(`projects/${pr.id}`, { headers: h })).body.project;
+    assert.equal(cur.stalled, false);
+    assert.equal(cur.next_task_title, 'Segmentlar ro\u2018yxati');
+    assert.equal(cur.open_tasks, 2);
+    await call(`tasks/${low.body.task.id}`, { method: 'PATCH', headers: h, body: { status: 'in_progress' } });
+    cur = (await call(`projects/${pr.id}`, { headers: h })).body.project;
+    assert.equal(cur.next_task_title, 'CRM ustunlarini tuzish', 'boshlangan vazifa birinchi');
+    await call(`tasks/${low.body.task.id}`, { method: 'PATCH', headers: h, body: { status: 'done' } });
+    await call(`tasks/${high.body.task.id}`, { method: 'PATCH', headers: h, body: { status: 'done' } });
+    assert.equal((await call(`projects/${pr.id}`, { headers: h })).body.project.stalled, true);
+    const hold = await call(`projects/${pr.id}`, { method: 'PATCH', headers: h, body: { status: 'on_hold' } });
+    assert.equal(hold.body.project.stalled, false, 'ataylab to\u2018xtatilgan loyiha ogohlantirilmaydi');
+
+    const gd = await call(`goals/${goal.id}`, { headers: h });
+    assert.ok(gd.body.projects.some((x) => x.id === pr.id && 'next_task_title' in x));
+
+    const m = await call('tasks', { method: 'POST', headers: h, body: { title: 'Hisob-faktura yuborish', kind: 'maintenance' } });
+    assert.equal(m.body.task.kind, 'maintenance');
+    assert.equal((await call('tasks', { method: 'POST', headers: h, body: { title: 'X', kind: 'boshqa' } })).statusCode, 400);
+    const k = await call(`tasks/${m.body.task.id}`, { method: 'PATCH', headers: h, body: { kind: 'outcome' } });
+    assert.equal(k.body.task.kind, 'outcome');
+    assert.equal((await call('projects', { method: 'POST', headers: h, body: { title: 'Y', goal_id: goal.id, priority: 7 } })).statusCode, 400);
+  });
+
   await closeDb();
 });

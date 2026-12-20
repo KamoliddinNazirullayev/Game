@@ -8,7 +8,8 @@ import GoalRow, { GOAL_STATUS } from '../components/GoalRow.jsx';
 import GoalProgress from '../components/GoalProgress.jsx';
 import GoalReadiness from '../components/GoalReadiness.jsx';
 import { LEVELS } from '../components/GoalForm.jsx';
-import ProjectForm, { PROJECT_STATUS } from '../components/ProjectForm.jsx';
+import ProjectPanel from '../components/ProjectPanel.jsx';
+import ProjectRow from '../components/ProjectRow.jsx';
 import ValueForm from '../components/ValueForm.jsx';
 import TaskRow from '../components/TaskRow.jsx';
 import TaskForm from '../components/TaskForm.jsx';
@@ -108,12 +109,7 @@ export default function GoalDetail({ id, areas = [] }) {
         </div>
         {projects.length === 0 ? <p className="muted small">Bu maqsadga xizmat qiladigan loyiha yo'q.</p> : (
           <ul className="plain">
-            {projects.map((p) => (
-              <li key={p.id} className="row between">
-                <button className="link-row" onClick={() => setSheet({ project: p })}>{p.title}</button>
-                <span className="tag">{PROJECT_STATUS[p.status]}</span>
-              </li>
-            ))}
+            {projects.map((p) => <ProjectRow key={p.id} project={p} showGoal={false} onOpen={(x) => setSheet({ project: x })} />)}
           </ul>
         )}
       </section>
@@ -137,8 +133,8 @@ export default function GoalDetail({ id, areas = [] }) {
       {openTask && <Sheet title="Vazifa" onClose={() => setOpenTask(null)}><TaskForm task={openTask} areas={areas} onSaved={() => { setOpenTask(null); load(); }} onClose={() => setOpenTask(null)} /></Sheet>}
       {sheet === 'edit' && <Sheet title="Maqsadni tahrirlash" onClose={close}><GoalForm areas={areas} goal={g} onSaved={() => { close(); load(); }} /></Sheet>}
       {sheet === 'child' && <Sheet title="Kichik maqsad" onClose={close}><GoalForm areas={areas} defaultAreaId={g.area_id} defaultParentId={g.id} onSaved={() => { close(); load(); }} /></Sheet>}
-      {sheet === 'project' && <Sheet title="Yangi loyiha" onClose={close}><ProjectForm areas={areas} goals={[g]} defaultGoalId={g.id} onSaved={() => { close(); load(); }} /></Sheet>}
-      {sheet?.project && <Sheet title="Loyiha" onClose={close}><ProjectForm areas={areas} goals={[g]} project={sheet.project} onSaved={() => { close(); load(); }} /></Sheet>}
+      {sheet === 'project' && <Sheet title="Yangi loyiha" onClose={close}><ProjectPanel areas={areas} goals={[g]} defaultGoalId={g.id} onSaved={() => { close(); load(); }} /></Sheet>}
+      {sheet?.project && <Sheet title="Loyiha" onClose={close}><ProjectPanel areas={areas} goals={[g]} project={sheet.project} onSaved={() => { close(); load(); }} onChanged={load} /></Sheet>}
     </>
   );
 }

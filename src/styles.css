@@ -632,3 +632,11 @@ a.stale { color: var(--danger); }
 .focus-slots span { flex: 1; height: 4px; border-radius: 4px; background: var(--fill); }
 .focus-slots span.on { background: var(--accent-strong); }
 .audit-input { width: 110px; flex: none; }
+.project-row { padding: 10px 0; border-top: 1px solid var(--line); }
+.project-row:first-child { border-top: 0; }
+.project-row .link-row { display: block; width: 100%; text-align: left; }
+.next-step { margin-top: 4px; }
+.next-step.missing { color: var(--danger); }
+.next-box { background: var(--fill); border-radius: 14px; padding: 12px; margin-bottom: 14px; }
+.next-box p { margin: 0 0 8px; }
+.next-box.stalled { background: var(--danger-soft); }
