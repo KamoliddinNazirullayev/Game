@@ -6,7 +6,7 @@ import { sendDocumentToOwner } from '../_lib/telegram.js';
 
 // Eksport qilinadigan jadvallar (login_attempts kabi texnik jadvallar kirmaydi)
 export const EXPORT_TABLES = [
-  'life_areas', 'goals', 'projects', 'tasks', 'time_entries', 'interruptions', 'habits', 'habit_logs',
+  'life_areas', 'goals', 'projects', 'tasks', 'time_entries', 'interruptions', 'notification_log', 'habits', 'habit_logs',
   'metrics', 'metric_values', 'daily_plans', 'daily_plan_items', 'reviews', 'review_templates', 'settings',
 ];
 

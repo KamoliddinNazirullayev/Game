@@ -16,7 +16,8 @@ const AREAS = [
 
 const REVIEW_TEMPLATES = {
   daily: [
-    { key: 'summary', label: 'Kunlik xulosa', kind: 'text' },
+    { key: 'summary', label: 'Bugun nima yaxshi ishladi?', kind: 'text' },
+    { key: 'tomorrow', label: 'Ertangi eng muhim natija nima?', kind: 'text' },
   ],
   weekly: [
     { key: 'results', label: 'Haftaning asosiy natijalari', kind: 'text' },
@@ -314,6 +315,33 @@ export const MIGRATIONS = [
         task_id INT REFERENCES lifeos.tasks(id),
         created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
       'CREATE INDEX IF NOT EXISTS interruptions_day ON lifeos.interruptions (day)',
+    ],
+  },
+  {
+    version: 9,
+    name: 'planning_review_notifications',
+    statements: [
+      // Ertalabki reja: 2 ta majburiy (asosiy natija, asosiy ishlar) + 3 ta ixtiyoriy savol
+      'ALTER TABLE lifeos.daily_plans ADD COLUMN IF NOT EXISTS mit_time TEXT',
+      'ALTER TABLE lifeos.daily_plans ADD COLUMN IF NOT EXISTS obstacle TEXT',
+      'ALTER TABLE lifeos.daily_plans ADD COLUMN IF NOT EXISTS minimum_result TEXT',
+      // Kechki xulosa: bajarilmagan ish sababi tanlovdan
+      'ALTER TABLE lifeos.daily_plan_items ADD COLUMN IF NOT EXISTS reason_code TEXT',
+      // Kunlik shablon 5 savolga: eski "summary" javoblari saqlanadi (kalit o'zgarmaydi)
+      `UPDATE lifeos.review_templates SET questions = '[{"key":"summary","label":"Bugun nima yaxshi ishladi?","kind":"text"},{"key":"tomorrow","label":"Ertangi eng muhim natija nima?","kind":"text"}]'::jsonb, updated_at = now()
+         WHERE type = 'daily' AND questions = '[{"key":"summary","label":"Kunlik xulosa","kind":"text"}]'::jsonb`,
+      // Bildirishnomalar jurnali: rejalashtirilgan / yuborilgan / Telegram qabul qilgan / xato / o'tkazib yuborilgan / foydalanuvchi tasdiqlagan
+      `CREATE TABLE IF NOT EXISTS lifeos.notification_log (
+        id SERIAL PRIMARY KEY,
+        job TEXT NOT NULL,
+        day DATE NOT NULL,
+        status TEXT NOT NULL CHECK (status IN ('scheduled','sent','accepted','failed','skipped','confirmed')),
+        detail TEXT,
+        telegram_message_id BIGINT,
+        error TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+      'CREATE INDEX IF NOT EXISTS notification_log_day ON lifeos.notification_log (day DESC, id DESC)',
     ],
   },
 ];

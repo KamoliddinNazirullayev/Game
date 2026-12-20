@@ -777,5 +777,67 @@ test('DB', { skip }, async (t) => {
     assert.equal((await call('plan', { headers: h, query: { day: addDays(day, 1) } })).body.recommendation, null, 'ertangi reja uchun tavsiya yo\u2018q');
   });
 
+  await t.test('v2.0: ertalabki reja, kechki 5 savol va Telegram jurnali', async () => {
+    const h = cookie();
+    const { today: todayFn } = await import('../api/_lib/time.js');
+    const day = todayFn('Asia/Tashkent');
+    const put = await call('plan', { method: 'PUT', headers: h, body: { intention: 'Taklif yuborish', mit_time: '09:30', obstacle: 'Telefon', minimum_result: '1 ta taklif' } });
+    assert.equal(put.body.plan.mit_time, '09:30');
+    assert.equal(put.body.plan.minimum_result, '1 ta taklif');
+    assert.equal((await call('plan', { method: 'PUT', headers: h, body: { intention: 'X', mit_time: '25:00' } })).statusCode, 400);
+    const keep = await call('plan', { method: 'PUT', headers: h, body: { intention: 'Taklif yuborish' } });
+    assert.equal(keep.body.plan.obstacle, 'Telefon', 'yuborilmagan ixtiyoriy javob o\u2018chmaydi');
+
+    const rv = await call('reviews/daily', { headers: h });
+    assert.deepEqual(rv.body.questions.map((q) => q.key), ['summary', 'tomorrow']);
+    assert.equal(typeof rv.body.stats.interruptions, 'number');
+    const item = rv.body.items.find((x) => x.status !== 'done');
+    const bad = await call('reviews/daily', { method: 'PUT', headers: h, body: { outcomes: [{ task_id: item.id, outcome: 'not_done', reason_code: 'lazy' }] } });
+    assert.equal(bad.statusCode, 400);
+    const ok = await call('reviews/daily', { method: 'PUT', headers: h, body: { answers: { tomorrow: 'Shartnoma' }, outcomes: [{ task_id: item.id, outcome: 'not_done', reason_code: 'distraction' }] } });
+    assert.equal(ok.body.items.find((x) => x.id === item.id).reason_code, 'distraction');
+    assert.equal(ok.body.review.answers.tomorrow, 'Shartnoma');
+
+    // Telegram jurnali: cron va sinov xabari
+    const auth = { authorization: 'Bearer cronsecret123' };
+    const sent = [];
+    const realFetch = globalThis.fetch;
+    let reply = { ok: true, result: { message_id: 777 } };
+    globalThis.fetch = async (url, opts) => { sent.push(JSON.parse(opts.body)); return { json: async () => reply }; };
+    try {
+      await call('settings', { method: 'PATCH', headers: h, body: { reminders_enabled: true } });
+      await query('UPDATE lifeos.daily_plans SET planned_at = NULL WHERE day = $1', [day]);
+      const dueT = await call('tasks', { method: 'POST', headers: h, body: { title: 'Mercury <hisobot>', due_date: day, priority: 1 } });
+      const m = await call('cron', { query: { job: 'morning' }, headers: auth });
+      assert.equal(m.body.sent, true);
+      assert.match(sent.at(-1).text, /Bugun muddati: \d+ \(.*Mercury &lt;hisobot&gt;/);
+      let log = (await call('settings/notifications', { headers: h })).body.log;
+      assert.equal(log[0].job, 'morning');
+      assert.equal(log[0].status, 'accepted');
+      assert.equal(log[0].telegram_message_id, 777);
+
+      const test = await call('settings/notifications/test', { method: 'POST', headers: h });
+      assert.equal(test.body.result.ok, true);
+      const conf = await call(`settings/notifications/${test.body.result.id}/confirm`, { method: 'POST', headers: h });
+      assert.equal(conf.body.log[0].status, 'confirmed');
+
+      reply = { ok: false, description: 'Forbidden: bot was blocked by the user' };
+      const fail = await call('settings/notifications/test', { method: 'POST', headers: h });
+      assert.equal(fail.body.result.ok, false);
+      log = fail.body.log;
+      assert.equal(log[0].status, 'failed');
+      assert.match(log[0].error, /blocked/);
+      assert.equal((await call(`settings/notifications/${log[0].id}/confirm`, { method: 'POST', headers: h })).statusCode, 400, 'xato xabar tasdiqlanmaydi');
+
+      await call('plan', { method: 'PUT', headers: h, body: { intention: 'Taklif yuborish' } });
+      await call('cron', { query: { job: 'morning' }, headers: auth });
+      log = (await call('settings/notifications', { headers: h })).body.log;
+      assert.equal(log[0].status, 'skipped');
+      await call(`tasks/${dueT.body.task.id}`, { method: 'DELETE', headers: h });
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+  });
+
   await closeDb();
 });
