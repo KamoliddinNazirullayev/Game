@@ -4,6 +4,8 @@ import { IconBack } from '../icons.jsx';
 import Sheet from '../components/Sheet.jsx';
 import MetricForm from '../components/MetricForm.jsx';
 import MetricRow from '../components/MetricRow.jsx';
+import GoalRow from '../components/GoalRow.jsx';
+import GoalForm from '../components/GoalForm.jsx';
 
 export default function AreaDetail({ areaKey, areas }) {
   const [data, setData] = useState(null);
@@ -15,7 +17,7 @@ export default function AreaDetail({ areaKey, areas }) {
 
   if (error) return <p className="error">{error}</p>;
   if (!data) return <p className="muted">Yuklanmoqda…</p>;
-  const { area, metrics } = data;
+  const { area, metrics, goals = [] } = data;
 
   return (
     <>
@@ -31,6 +33,18 @@ export default function AreaDetail({ areaKey, areas }) {
 
       <section className="card">
         <div className="row between">
+          <h2>Maqsadlar</h2>
+          <button className="link small" onClick={() => setSheet('goal')}>+ Maqsad</button>
+        </div>
+        {goals.length === 0 ? (
+          <p className="muted small">Bu yo'nalishda faol maqsad yo'q.</p>
+        ) : (
+          <div className="list">{goals.map((g) => <GoalRow key={g.id} goal={g} />)}</div>
+        )}
+      </section>
+
+      <section className="card">
+        <div className="row between">
           <h2>Metrikalar</h2>
           <button className="btn sm" onClick={() => setSheet('metric')}>Metrika qo'shish</button>
         </div>
@@ -42,13 +56,17 @@ export default function AreaDetail({ areaKey, areas }) {
       </section>
 
       <section className="card muted-card">
-        <div className="row between"><h2>Maqsadlar</h2><span className="muted small">2-bosqich</span></div>
         <div className="row between"><h2>Odatlar</h2><span className="muted small">{area.habits ? `${area.habits} ta · ` : ''}4-bosqich</span></div>
       </section>
 
       {sheet === 'metric' && (
         <Sheet title="Yangi metrika" onClose={() => setSheet(null)}>
           <MetricForm areas={areas} defaultAreaId={area.id} onSaved={(m) => { setSheet(null); window.location.hash = `/metrics/${m.id}`; }} />
+        </Sheet>
+      )}
+      {sheet === 'goal' && (
+        <Sheet title="Yangi maqsad" onClose={() => setSheet(null)}>
+          <GoalForm areas={areas} defaultAreaId={area.id} onSaved={(g) => { setSheet(null); window.location.hash = `/goals/${g.id}`; }} />
         </Sheet>
       )}
       {sheet === 'edit' && (

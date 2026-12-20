@@ -1,6 +1,7 @@
 import { HttpError, text } from '../_lib/http.js';
 import { query } from '../_lib/db.js';
 import { listMetrics } from './metrics.js';
+import { listGoals } from './goals.js';
 
 const LIST_SQL = `
   SELECT a.id, a.key, a.name, a.description, a.audited, a.sort_order,
@@ -42,7 +43,8 @@ export default async function areas(req, res, [key]) {
 
   if (req.method === 'GET') {
     const area = await getArea(key);
-    return res.status(200).json({ area, metrics: await listMetrics({ areaId: area.id }) });
+    const [metrics, goals] = await Promise.all([listMetrics({ areaId: area.id }), listGoals({ areaId: area.id, status: 'open' })]);
+    return res.status(200).json({ area, metrics, goals });
   }
   if (req.method === 'PATCH') {
     const area = await getArea(key);

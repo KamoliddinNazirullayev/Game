@@ -67,3 +67,9 @@ export function localToday() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
+
+/** '2027-12-31' -> "31-dekabr 2027" */
+export function dateWithYear(iso) {
+  const d = new Date(iso + 'T12:00:00');
+  return `${d.getDate()}-${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
