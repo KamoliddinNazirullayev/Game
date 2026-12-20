@@ -32,7 +32,7 @@ const SCREENS = {
   goals: (ctx) => (ctx.param ? <GoalDetail key={ctx.param} id={ctx.param} areas={ctx.areas || []} /> : <Goals areas={ctx.areas || []} />),
   areas: (ctx) => (ctx.param ? <AreaDetail key={ctx.param} areaKey={ctx.param} areas={ctx.areas || []} /> : <Areas areas={ctx.areas} reload={ctx.reloadAreas} />),
   metrics: (ctx) => <MetricDetail key={ctx.param} id={ctx.param} areas={ctx.areas || []} />,
-  review: () => <Review />,
+  review: (ctx) => <Review key={ctx.param || 'daily'} mode={ctx.param} />,
   settings: (ctx) => <Settings {...ctx} />,
 };
 

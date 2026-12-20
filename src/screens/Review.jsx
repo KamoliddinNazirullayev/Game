@@ -1,12 +1,34 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, haptic } from '../api.js';
 import { longDate, localToday, addDaysLocal, minutesLabel, shortDate } from '../format.js';
+import WeeklyReview from '../components/WeeklyReview.jsx';
 
 const OUTCOMES = [['done', 'Bajarildi'], ['partly', 'Qisman'], ['not_done', 'Bajarilmadi'], ['moved', 'Ertaga']];
 const SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
-/** Tahlil: kechki review (bugun yoki o'tgan kun) va review'lar tarixi. Haftalik review 7-bosqichda. */
-export default function Review() {
+/** Tahlil: kunlik va haftalik review. */
+export default function Review({ mode }) {
+  const weekly = mode === 'weekly';
+  const go = (m) => { window.location.hash = m === 'weekly' ? '/review/weekly' : '/review'; };
+  return (
+    <>
+      <header className="page-head">
+        <p className="eyebrow">Tahlil</p>
+        <div className="row between">
+          <h1>{weekly ? 'Haftalik review' : 'Kechki review'}</h1>
+          <div className="seg">
+            <button className={!weekly ? 'on' : ''} onClick={() => go('daily')}>Kunlik</button>
+            <button className={weekly ? 'on' : ''} onClick={() => go('weekly')}>Haftalik</button>
+          </div>
+        </div>
+      </header>
+      {weekly ? <WeeklyReview /> : <Daily />}
+    </>
+  );
+}
+
+/** Kechki review (bugun yoki o'tgan kun) va so'nggi kunlar tarixi. */
+function Daily() {
   const todayIso = localToday();
   const [day, setDay] = useState(todayIso);
   const [history, setHistory] = useState([]);
@@ -15,24 +37,16 @@ export default function Review() {
 
   return (
     <>
-      <header className="page-head">
-        <p className="eyebrow">Tahlil</p>
-        <div className="row between">
-          <h1>Kechki review</h1>
-          <div className="seg">
-            <button onClick={() => setDay(addDaysLocal(day, -1))} aria-label="Oldingi kun">‹</button>
-            <button className={day === todayIso ? 'on' : ''} onClick={() => setDay(todayIso)}>Bugun</button>
-            <button onClick={() => setDay(addDaysLocal(day, 1))} disabled={day >= todayIso} aria-label="Keyingi kun">›</button>
-          </div>
-        </div>
+      <div className="row between week-nav">
         <p className="muted">{longDate(day)}</p>
-      </header>
+        <div className="seg">
+          <button onClick={() => setDay(addDaysLocal(day, -1))} aria-label="Oldingi kun">‹</button>
+          <button className={day === todayIso ? 'on' : ''} onClick={() => setDay(todayIso)}>Bugun</button>
+          <button onClick={() => setDay(addDaysLocal(day, 1))} disabled={day >= todayIso} aria-label="Keyingi kun">›</button>
+        </div>
+      </div>
       <DailyReview key={day} day={day} onSaved={loadHistory} />
       <History items={history} onPick={setDay} current={day} />
-      <section className="card muted-card">
-        <h2>Haftalik review</h2>
-        <p className="muted small">Hafta natijalari, e'tiborsiz qolgan yo'nalishlar va keyingi hafta ustuvorliklari 7-bosqichda qo'shiladi.</p>
-      </section>
     </>
   );
 }
