@@ -6,12 +6,6 @@ import TaskRow from './TaskRow.jsx';
 import TaskForm from './TaskForm.jsx';
 import TaskQuickAdd from './TaskQuickAdd.jsx';
 
-const STAR = (on) => (
-  <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true">
-    <path d="M8 1.8l1.9 3.9 4.3.6-3.1 3 .7 4.3L8 11.6l-3.8 2 .7-4.3-3.1-3 4.3-.6z" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.3" strokeLinejoin="round" />
-  </svg>
-);
-
 /**
  * Kunlik reja: niyat, ko'pi bilan 3 ta asosiy ish (MIT), qolgan ishlar va sig'im.
  * Bajarish shu yerning o'zida: belgilash va taymer.
@@ -23,6 +17,7 @@ export default function DailyPlan({ day, isToday, areas }) {
   const [open, setOpen] = useState(null);
   const [editIntention, setEditIntention] = useState(false);
   const [intention, setIntention] = useState('');
+  const [showRest, setShowRest] = useState(true);
 
   const load = useCallback(() => api(`plan?day=${day}`).then((d) => {
     setData(d);
@@ -63,52 +58,57 @@ export default function DailyPlan({ day, isToday, areas }) {
   const doneCount = items.filter((t) => t.status === 'done').length;
   const planned = Boolean(plan?.planned_at);
 
-  const actions = (t) => (
-    <span className="plan-actions">
-      <button className={`icon-btn star ${t.is_mit ? 'on' : ''}`} onClick={(e) => { e.stopPropagation(); setMit(t, !t.is_mit); }}
-        aria-label={t.is_mit ? 'Asosiy ishdan olish' : 'Asosiy ish qilish'} aria-pressed={t.is_mit} title={t.is_mit ? 'Asosiy ish' : 'Asosiy ish qilish'}>{STAR(t.is_mit)}</button>
-      <button className="icon-btn" onClick={(e) => { e.stopPropagation(); remove(t); }} aria-label="Rejadan olish" title="Rejadan olish">✕</button>
-    </span>
-  );
-  const row = (t) => <TaskRow key={t.id} task={t} today={day} onOpen={setOpen} onChanged={load} showContext actions={t.status === 'done' ? null : actions(t)} />;
+  const menu = (t) => [
+    t.is_mit
+      ? { label: 'Asosiy ishdan olish', onClick: () => setMit(t, false) }
+      : { label: mits.length >= maxMit ? `Asosiy ishlar to'lgan (${maxMit})` : 'Asosiy ish qilish', onClick: () => setMit(t, true), disabled: mits.length >= maxMit },
+    { label: 'Rejadan olish', onClick: () => remove(t), danger: true },
+  ];
+  const row = (t, card = false) => <TaskRow key={t.id} task={t} today={day} onOpen={setOpen} onChanged={load} showContext card={card} menu={menu(t)} />;
 
   return (
     <>
-      <section className="card plan-card">
+      {isToday && <Steps planned={planned} reviewed={plan?.status === 'reviewed'} />}
+      <section className="card intention-card">
         {!planned || editIntention ? (
           <form onSubmit={saveIntention} className="intention-form">
-            <label className="field"><span>{isToday ? 'Bugungi asosiy niyat' : 'Ertangi asosiy niyat'}</span>
-              <input value={intention} onChange={(e) => setIntention(e.target.value)} maxLength={300} placeholder="Bugun eng muhimi nima? Masalan: 3 ta mijozga taklif yuborish" />
+            <label className="field"><span>{isToday ? 'Bugungi asosiy natija' : 'Ertangi asosiy natija'}</span>
+              <input value={intention} onChange={(e) => setIntention(e.target.value)} maxLength={300} placeholder="Masalan: 3 ta mijozga taklif yuborish" />
             </label>
-            <button className="btn sm">{planned ? 'Saqlash' : 'Rejani boshlash'}</button>
+            <button className="btn">{planned ? 'Saqlash' : 'Rejani boshlash'}</button>
           </form>
         ) : (
-          <div className="row between intention">
-            <p className="grow">{plan.intention || <span className="muted">Niyat yozilmagan</span>}</p>
-            <button className="link small" onClick={() => setEditIntention(true)}>O'zgartirish</button>
-          </div>
+          <>
+            <p className="label">{isToday ? 'Bugungi asosiy natija' : 'Ertangi asosiy natija'}</p>
+            <p className="text">{plan.intention || <span className="muted">Yozilmagan</span>}</p>
+            <button className="link" onClick={() => setEditIntention(true)}>Natijani o'zgartirish</button>
+          </>
         )}
-
-        <div className="row between plan-head">
-          <h2>Asosiy ishlar <span className="muted small">{mits.length}/{maxMit}</span></h2>
-          {items.length > 0 && <span className="muted small">{doneCount}/{items.length} bajarildi</span>}
-        </div>
-        {mits.length === 0 ? (
-          <p className="muted small">Natijaga eng ko'p ta'sir qiladigan 1–3 ta ishni ★ bilan belgilang.</p>
-        ) : <div className="list">{mits.map(row)}</div>}
-
-        {rest.length > 0 && (
-          <div className="sub-section">
-            <h3>Boshqa ishlar</h3>
-            <div className="list">{rest.map(row)}</div>
-          </div>
-        )}
-
-        <button className="btn ghost wide add-plan" onClick={() => setAdding(true)}>+ Rejaga qo'shish{data.candidates.length ? ` · ${data.candidates.length} ta taklif` : ''}</button>
-
-        <Capacity capacity={capacity} totals={totals} isToday={isToday} />
-        {error && <p className="error">{error}</p>}
       </section>
+
+      <div className="section-title">
+        <h2>Asosiy ishlar</h2>
+        <span className="muted">{mits.length ? `${mits.filter((t) => t.status === 'done').length} / ${mits.length} bajarildi` : `0 / ${maxMit}`}</span>
+      </div>
+      {mits.length === 0 ? (
+        <p className="muted small plan-hint">Natijaga eng ko'p ta'sir qiladigan 1–{maxMit} ta ishni tanlang: ish qatoridagi "⋯" → "Asosiy ish qilish".</p>
+      ) : <div className="mit-list">{mits.map((t) => row(t, true))}</div>}
+
+      {rest.length > 0 && (
+        <>
+          <div className="section-title">
+            <h2 style={{ fontSize: 16 }}>Boshqa ishlar</h2>
+            <button className="toggle" onClick={() => setShowRest((v) => !v)} aria-expanded={showRest}>
+              {rest.length} ta · {showRest ? "yig'ish" : "ko'rsatish"}
+            </button>
+          </div>
+          {showRest && <div className="card other-tasks">{rest.map((t) => row(t))}</div>}
+        </>
+      )}
+
+      <Capacity capacity={capacity} totals={totals} isToday={isToday} doneCount={doneCount} total={items.length} />
+      <button className="glass btn wide add-plan" onClick={() => setAdding(true)}>+ Rejaga ish qo'shish{data.candidates.length ? ` · ${data.candidates.length} ta taklif` : ''}</button>
+      {error && <p className="error">{error}</p>}
 
       {adding && (
         <Sheet title="Rejaga qo'shish" onClose={() => setAdding(false)}>
@@ -124,13 +124,29 @@ export default function DailyPlan({ day, isToday, areas }) {
   );
 }
 
-function Capacity({ capacity: c, totals, isToday }) {
+const TICK = <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2" /></svg>;
+
+/** Kun bosqichlari: reja tuzilganmi, kun yakunlanganmi (mavjud ma'lumotdan). */
+function Steps({ planned, reviewed }) {
+  const stage = reviewed ? 3 : planned ? 2 : 1;
+  const cls = (n) => (n < stage || reviewed ? 'done' : n === stage ? 'current' : '');
+  const label = (n, text) => <>{cls(n) === 'done' && TICK}{n} · {text}</>;
+  return (
+    <ol className="steps" aria-label="Kun bosqichlari">
+      <li className={cls(1)} aria-current={stage === 1 ? 'step' : undefined}>{label(1, 'Reja')}</li>
+      <li className={cls(2)} aria-current={stage === 2 ? 'step' : undefined}>{label(2, 'Bajarish')}</li>
+      <li style={{ padding: 0 }}><a href="#/review/daily" className={cls(3)}>{label(3, 'Xulosa')}</a></li>
+    </ol>
+  );
+}
+
+function Capacity({ capacity: c, totals, isToday, doneCount, total }) {
   const pct = Math.min(100, Math.round((c.planned_min / c.capacity_min) * 100));
   return (
     <div className="capacity">
       <div className="row between small">
-        <span>Reja: <b>{minutesLabel(c.planned_min)}</b> / {minutesLabel(c.capacity_min)}</span>
-        {isToday && <span className="muted">Ishlangan: {minutesLabel(totals.total)}</span>}
+        <span className="muted">Rejada <b style={{ color: 'var(--text)' }}>{minutesLabel(c.planned_min)}</b> / {minutesLabel(c.capacity_min)}{total ? ` · ${doneCount}/${total} ish` : ''}</span>
+        {isToday && <span className="muted">Ishlangan {minutesLabel(totals.total)}</span>}
       </div>
       <div className={`bar ${c.over ? 'over' : ''}`}><span style={{ width: `${pct}%` }} /></div>
       {c.over && (
@@ -163,7 +179,7 @@ function AddToPlan({ day, data, onAdd }) {
       </div>
       {inPlan.has(t.id) ? <span className="muted small">Rejada</span> : (
         <>
-          <button className="icon-btn star" disabled={mitFull} onClick={() => onAdd(t.id, true)} title={mitFull ? "Asosiy ishlar to'lgan" : 'Asosiy ish sifatida qo\u2018shish'} aria-label="Asosiy ish sifatida qo'shish">{STAR(false)}</button>
+          <button className="btn sm ghost" disabled={mitFull} onClick={() => onAdd(t.id, true)} title={mitFull ? "Asosiy ishlar to'lgan" : undefined}>Asosiy ish</button>
           <button className="btn sm" onClick={() => onAdd(t.id)}>Qo'shish</button>
         </>
       )}

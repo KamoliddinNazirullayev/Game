@@ -9,6 +9,7 @@ const FILTERS = [['open', 'Faol'], ['achieved', 'Erishilgan'], ['dropped', 'Voz 
 
 export default function Goals({ areas = [] }) {
   const [filter, setFilter] = useState('open');
+  const [showSug, setShowSug] = useState(null);
   const [goals, setGoals] = useState(null);
   const [projects, setProjects] = useState([]);
   const [suggestions, setSuggestions] = useState([]);
@@ -27,6 +28,7 @@ export default function Goals({ areas = [] }) {
     setSuggestions(d.suggestions);
   }
 
+  const sugOpen = showSug ?? (goals ? goals.length === 0 : false);
   const byArea = areas.map((a) => ({ area: a, goals: (goals || []).filter((g) => g.area_id === a.id) })).filter((x) => x.goals.length);
   const close = () => setSheet(null);
   const saved = () => { close(); load(); };
@@ -38,9 +40,34 @@ export default function Goals({ areas = [] }) {
         <p className="muted">Qayerga borayotganingiz. Progress faqat haqiqiy raqamlardan hisoblanadi.</p>
       </header>
 
+      <div className="row between toolbar">
+        <div className="seg" role="tablist">
+          {FILTERS.map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)} role="tab" aria-selected={filter === k}>{l}</button>)}
+        </div>
+        <button className="btn sm" onClick={() => setSheet({ type: 'goal' })}>Maqsad qo'shish</button>
+      </div>
+
+      {error && <p className="error">{error}</p>}
+      {!goals && !error && <p className="muted">Yuklanmoqda…</p>}
+      {goals && goals.length === 0 && (
+        <section className="card empty">
+          <p className="muted">{filter === 'open' ? "Faol maqsad yo'q. Quyidagi Spec ro'yxatidan tasdiqlang yoki o'zingiz qo'shing." : "Bu ro'yxat bo'sh."}</p>
+        </section>
+      )}
+      {byArea.map(({ area, goals: list }) => (
+        <section key={area.id} className="card">
+          <h2><a className="plain-link" href={`#/areas/${area.key}`}>{area.name}</a></h2>
+          <div className="list">{list.map((g) => <GoalRow key={g.id} goal={g} />)}</div>
+        </section>
+      ))}
+
       {suggestions.length > 0 && filter === 'open' && (
+        <button className="glass disclosure" onClick={() => setShowSug((v) => !v)} aria-expanded={sugOpen}>
+          <span>Spec'dagi maqsadlar: {suggestions.length} ta tasdiqlash kutilmoqda</span><span className="chev" aria-hidden="true">›</span>
+        </button>
+      )}
+      {suggestions.length > 0 && filter === 'open' && sugOpen && (
         <section className="card">
-          <h2>Spec'dagi maqsadlar: tasdiqlash kutilmoqda</h2>
           <p className="muted small">Bular siz Product Spec'da yozgan maqsadlar. Tasdiqlamaguningizcha tizimda maqsad hisoblanmaydi. Qo'shishdan oldin raqam va muddatni tekshiring.</p>
           <ul className="suggestions">
             {suggestions.map((s) => (
@@ -56,27 +83,6 @@ export default function Goals({ areas = [] }) {
           </ul>
         </section>
       )}
-
-      <div className="row between toolbar">
-        <div className="seg" role="tablist">
-          {FILTERS.map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)} role="tab" aria-selected={filter === k}>{l}</button>)}
-        </div>
-        <button className="btn sm" onClick={() => setSheet({ type: 'goal' })}>Maqsad qo'shish</button>
-      </div>
-
-      {error && <p className="error">{error}</p>}
-      {!goals && !error && <p className="muted">Yuklanmoqda…</p>}
-      {goals && goals.length === 0 && (
-        <section className="card empty">
-          <p className="muted">{filter === 'open' ? "Faol maqsad yo'q. Yuqoridagi ro'yxatdan tasdiqlang yoki o'zingiz qo'shing." : "Bu ro'yxat bo'sh."}</p>
-        </section>
-      )}
-      {byArea.map(({ area, goals: list }) => (
-        <section key={area.id} className="card">
-          <h2><a className="plain-link" href={`#/areas/${area.key}`}>{area.name}</a></h2>
-          <div className="list">{list.map((g) => <GoalRow key={g.id} goal={g} />)}</div>
-        </section>
-      ))}
 
       {filter === 'open' && (
         <section className="card">
