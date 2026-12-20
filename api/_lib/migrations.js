@@ -255,6 +255,26 @@ export const MIGRATIONS = [
       `INSERT INTO lifeos.settings (key, value) VALUES ('reminders_enabled', 'true'::jsonb) ON CONFLICT (key) DO NOTHING`,
     ],
   },
+  {
+    version: 5,
+    name: 'goal_levels_focus',
+    statements: [
+      // v2.0: uzoq muddatli maqsad / bosqich (milestone) va 1-3 ta faol fokus
+      `ALTER TABLE lifeos.goals ADD COLUMN IF NOT EXISTS level TEXT NOT NULL DEFAULT 'long_term'`,
+      `DO $$ BEGIN
+         ALTER TABLE lifeos.goals ADD CONSTRAINT goals_level_check CHECK (level IN ('long_term','milestone'));
+       EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
+      'ALTER TABLE lifeos.goals ADD COLUMN IF NOT EXISTS is_focus BOOLEAN NOT NULL DEFAULT false',
+      'ALTER TABLE lifeos.goals ADD COLUMN IF NOT EXISTS focus_order SMALLINT',
+      'ALTER TABLE lifeos.goals ADD COLUMN IF NOT EXISTS review_date DATE',
+      'ALTER TABLE lifeos.goals ADD COLUMN IF NOT EXISTS measure TEXT',
+      // Mavjud ma'lumot: ota-maqsadi bor maqsadlar bosqich bo'ladi. Hech biri avtomatik fokus bo'lmaydi.
+      `UPDATE lifeos.goals SET level = 'milestone' WHERE parent_id IS NOT NULL AND level = 'long_term'`,
+      `INSERT INTO lifeos.settings (key, value) VALUES ('daily_capacity_min', '240'::jsonb) ON CONFLICT (key) DO UPDATE SET value = '240'::jsonb
+         WHERE lifeos.settings.value = '360'::jsonb`,
+      `INSERT INTO lifeos.settings (key, value) VALUES ('small_capacity_min', '120'::jsonb) ON CONFLICT (key) DO NOTHING`,
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;

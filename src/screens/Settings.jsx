@@ -114,7 +114,7 @@ export default function Settings({ via, onLogout }) {
 }
 
 function PlanSettings({ settings, onSaved }) {
-  const [capacity, setCapacity] = useState(String(Math.round((settings.daily_capacity_min || 360) / 6) / 10));
+  const [capacity, setCapacity] = useState(String(Math.round((settings.daily_capacity_min || 240) / 6) / 10));
   const [msg, setMsg] = useState('');
 
   async function save(body) {

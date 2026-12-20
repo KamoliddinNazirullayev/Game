@@ -1,3 +1,4 @@
+import { METRIC_SUGGESTIONS } from '../_lib/metricSuggestions.js';
 import { HttpError, text, int, num, isoDate, oneOf } from '../_lib/http.js';
 import { query } from '../_lib/db.js';
 import { today } from '../_lib/time.js';
@@ -77,7 +78,60 @@ async function assertUniqueName(areaId, name, exceptId = 0) {
   if (dup) throw new HttpError(409, "Bu yo'nalishda shunday nomli metrika bor");
 }
 
+const SUGGESTIONS_KEY = 'metric_suggestions_done';
+
+async function metricSuggestionsLeft() {
+  const [done] = await query('SELECT value FROM lifeos.settings WHERE key = $1', [SUGGESTIONS_KEY]);
+  const used = new Set(done?.value || []);
+  const existing = await query('SELECT a.key AS area, lower(m.name) AS name FROM lifeos.metrics m JOIN lifeos.life_areas a ON a.id = m.area_id WHERE m.archived_at IS NULL');
+  return METRIC_SUGGESTIONS.filter((s) => !used.has(s.key) && !existing.some((e) => e.area === s.area && e.name === s.name.toLowerCase()));
+}
+
+async function markMetricSuggestion(key) {
+  await query(
+    `INSERT INTO lifeos.settings (key, value) VALUES ($2, jsonb_build_array($1::text))
+     ON CONFLICT (key) DO UPDATE SET value = CASE WHEN lifeos.settings.value ? $1 THEN lifeos.settings.value ELSE lifeos.settings.value || jsonb_build_array($1::text) END, updated_at = now()`,
+    [key, SUGGESTIONS_KEY],
+  );
+}
+
+/** Audit takliflari: GET ro'yxat; POST /:key {accept, value, measured_on} — tasdiqlash yoki rad etish. */
+async function metricSuggestions(req, res, key) {
+  if (!key) {
+    if (req.method !== 'GET') throw new HttpError(405, "Usul qo'llab-quvvatlanmaydi");
+    return res.status(200).json({ suggestions: await metricSuggestionsLeft() });
+  }
+  if (req.method !== 'POST') throw new HttpError(405, "Usul qo'llab-quvvatlanmaydi");
+  const s = METRIC_SUGGESTIONS.find((x) => x.key === key);
+  if (!s) throw new HttpError(404, 'Taklif topilmadi');
+  const body = req.body || {};
+  let metric = null;
+  if (body.accept) {
+    const [area] = await query('SELECT id FROM lifeos.life_areas WHERE key = $1 AND archived_at IS NULL', [s.area]);
+    if (!area) throw new HttpError(400, "Yo'nalish topilmadi");
+    await assertUniqueName(area.id, s.name);
+    const value = num(body.value ?? s.value);
+    const settings = await getSettings();
+    const day = today(settings.timezone);
+    const measuredOn = isoDate(body.measured_on, { required: false }) || day;
+    if (measuredOn > day) throw new HttpError(400, "Kelajakdagi sana uchun qiymat kiritib bo'lmaydi");
+    const [row] = await query(
+      `INSERT INTO lifeos.metrics (area_id, name, unit, value_type, direction, frequency, target_value)
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
+      [area.id, s.name, s.unit, s.value_type, s.direction, s.frequency, s.target_value ?? null],
+    );
+    await query(
+      "INSERT INTO lifeos.metric_values (metric_id, measured_on, value, note, source) VALUES ($1, $2, $3, $4, 'audit')",
+      [row.id, measuredOn, value, `Audit: ${s.source}`],
+    );
+    metric = await getMetric(row.id);
+  }
+  await markMetricSuggestion(key);
+  return res.status(200).json({ metric, suggestions: await metricSuggestionsLeft() });
+}
+
 export default async function metrics(req, res, [idPart, sub, subId]) {
+  if (idPart === 'suggestions') return metricSuggestions(req, res, sub);
   // /api/metrics
   if (!idPart) {
     if (req.method === 'GET') {
