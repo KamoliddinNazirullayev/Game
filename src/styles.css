@@ -645,3 +645,19 @@ a.stale { color: var(--danger); }
 .rollover-item p { margin: 6px 0 0; }
 .rollover-item .chips { margin-top: 8px; flex-wrap: wrap; }
 .pick-date { gap: 8px; margin-top: 8px; }
+
+/* v2.0: Bugun — tavsiya, holat, sig'im */
+.next-action { border: 1.5px solid var(--accent-soft); }
+.next-action .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 4px; }
+.next-action .text { font-size: 18px; font-weight: 650; margin: 0 0 4px; display: block; }
+.next-action .why { margin: 6px 0 10px; }
+.next-action.empty .text { color: var(--muted); }
+.plain-list { margin: 4px 0 10px; padding-left: 18px; }
+.row.gap { gap: 8px; }
+.day-status { margin: 0 2px 10px; }
+.day-status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--muted); vertical-align: 1px; }
+.day-status .dot.planned { background: var(--accent); }
+.day-status .dot.in_progress { background: var(--accent-strong); }
+.day-status .dot.reviewed { background: #2e9d5b; }
+.cap-line { margin-top: 8px; }
+.mit-chain { margin: 2px 0 6px 34px; }

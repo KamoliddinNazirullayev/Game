@@ -37,7 +37,7 @@ export default function TaskRow({ task: t, today, onOpen, onChanged, showContext
 
   const meta = [
     t.due_date && (!card || overdue) && <span key="d" className={overdue ? 'overdue' : ''}>{overdue ? 'Muddati o\u2018tgan: ' : ''}{dueLabel(t.due_date, today)}</span>,
-    showContext && (t.project_title || t.goal_title || t.area_name) && <span key="c">{t.project_title || t.goal_title || t.area_name}</span>,
+    showContext && !card && (t.project_title || t.goal_title || t.area_name) && <span key="c">{t.project_title || t.goal_title || t.area_name}</span>,
     t.spent_min > 0 && <span key="s">{minutesLabel(t.spent_min)}{t.estimate_min ? ` / ${minutesLabel(t.estimate_min)}` : ''}</span>,
     !t.spent_min && t.estimate_min && <span key="e">reja {minutesLabel(t.estimate_min)}</span>,
     !done && t.postponed_count >= 3 && <span key="p" className="overdue">{t.postponed_count} marta ko'chirilgan</span>,
@@ -69,6 +69,13 @@ export default function TaskRow({ task: t, today, onOpen, onChanged, showContext
     <div className={`card mit-card ${done ? 'done' : ''} ${running ? 'running' : ''}`} onClick={open} role="button" tabIndex={0}
       onKeyDown={(e) => e.key === 'Enter' && e.target === e.currentTarget && open()}>
       {row}
+      {(t.goal_title || t.project_title) && (
+        <div className="mit-chain small">
+          <span className="muted">{[t.goal_title, t.project_title].filter(Boolean).join(' → ')}</span>
+          {t.project_outcome && <div><span className="muted">Natija:</span> {t.project_outcome}</div>}
+        </div>
+      )}
+      {!t.goal_title && !t.project_title && <div className="mit-chain small muted">Maqsadga bog'lanmagan</div>}
       {!done && (
         <div className="mit-foot">
           {running ? (

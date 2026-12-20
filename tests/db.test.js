@@ -709,5 +709,73 @@ test('DB', { skip }, async (t) => {
     assert.equal((await call('tasks', { headers: h, query: { view: 'attention' } })).body.tasks.length, 0);
   });
 
+  await t.test('v2.0: Bugun — tavsiya qoidalari, sig\u2018im, holat va chalg\u2018ishlar', async () => {
+    const h = cookie();
+    const { today: todayFn, addDays } = await import('../api/_lib/time.js');
+    const day = todayFn('Asia/Tashkent');
+    // Toza holat: ochiq vazifalar yo'q, fokus yo'q, bugungi reja bo'sh
+    await query("UPDATE lifeos.tasks SET status = 'cancelled' WHERE status IN ('inbox','planned','in_progress')");
+    await query('UPDATE lifeos.goals SET is_focus = false, focus_order = NULL');
+    await query('DELETE FROM lifeos.daily_plan_items WHERE day = $1', [day]);
+    await query('DELETE FROM lifeos.daily_plans WHERE day = $1', [day]);
+    await query('DELETE FROM lifeos.time_entries WHERE day = $1', [day]);
+    const rec = async () => (await call('plan', { headers: h })).body.recommendation;
+
+    let r = await rec();
+    assert.equal(r.task, null, 'ma\u2018lumot yo\u2018q: tavsiya o\u2018ylab topilmaydi');
+    assert.ok(r.missing.includes('Faol fokus maqsad tanlanmagan'));
+    assert.equal((await call('plan', { headers: h })).body.status.key, 'not_planned');
+
+    const areas = (await call('areas', { headers: h })).body.areas;
+    const biz = areas.find((a) => a.key === 'business');
+    const g = (await call('goals', { method: 'POST', headers: h, body: { area_id: biz.id, title: 'Fokus T', measure: 'x', baseline_value: 0, target_value: 1, target_date: '2027-06-30' } })).body.goal;
+    const pr = (await call('projects', { method: 'POST', headers: h, body: { title: 'Loyiha T', goal_id: g.id } })).body.project;
+    const step = (await call('tasks', { method: 'POST', headers: h, body: { title: 'Fokus qadami', project_id: pr.id } })).body.task;
+    assert.equal((await call(`goals/${g.id}/focus`, { method: 'POST', headers: h })).statusCode, 200);
+    r = await rec();
+    assert.equal(r.rule, 'focus_project');
+    assert.equal(r.task.id, step.id);
+    assert.ok(r.reason);
+
+    const due = (await call('tasks', { method: 'POST', headers: h, body: { title: 'Bugungi muddat', due_date: day, priority: 2 } })).body.task;
+    assert.equal((await rec()).task.id, due.id);
+    const over = (await call('tasks', { method: 'POST', headers: h, body: { title: 'Kechikkan muhim', due_date: addDays(day, -1), priority: 1 } })).body.task;
+    assert.equal((await rec()).rule, 'overdue_high');
+    assert.equal((await rec()).task.id, over.id);
+
+    const maint = (await call('tasks', { method: 'POST', headers: h, body: { title: 'Hisob-kitob', kind: 'maintenance', estimate_min: 200 } })).body.task;
+    const main = (await call('tasks', { method: 'POST', headers: h, body: { title: 'Taklif tayyorlash', estimate_min: 120 } })).body.task;
+    await call('plan/items', { method: 'POST', headers: h, body: { task_id: maint.id, is_mit: true } });
+    let plan = (await call('plan/items', { method: 'POST', headers: h, body: { task_id: main.id, is_mit: true } })).body;
+    assert.equal(plan.recommendation.rule, 'mit');
+    assert.equal(plan.recommendation.task.id, main.id, 'natija beradigan ish birinchi');
+    assert.equal(plan.capacity.main_min, 320);
+    assert.equal(plan.capacity.over_main, true, '320 > 240');
+    assert.equal(plan.capacity.small_capacity_min, 120);
+    const small = (await call('tasks', { method: 'POST', headers: h, body: { title: 'Kichik ish', estimate_min: 150 } })).body.task;
+    plan = (await call('plan/items', { method: 'POST', headers: h, body: { task_id: small.id } })).body;
+    assert.equal(plan.capacity.small_min, 150);
+    assert.equal(plan.capacity.over_small, true);
+    assert.equal(plan.items.find((x) => x.id === main.id).goal_is_focus, null);
+
+    await call('plan', { method: 'PUT', headers: h, body: { intention: 'Taklif' } });
+    assert.equal((await call('plan', { headers: h })).body.status.key, 'planned');
+    await call(`tasks/${maint.id}`, { method: 'PATCH', headers: h, body: { status: 'in_progress' } });
+    plan = (await call('plan', { headers: h })).body;
+    assert.equal(plan.recommendation.rule, 'in_progress');
+    assert.equal(plan.recommendation.task.id, maint.id);
+    assert.equal(plan.status.key, 'in_progress');
+
+    const int1 = await call('plan/interruptions', { method: 'POST', headers: h, body: { note: 'Telefon', minutes: 15 } });
+    assert.equal(int1.statusCode, 201);
+    assert.equal(int1.body.status.interruptions, 1);
+    assert.equal(int1.body.interruptions[0].note, 'Telefon');
+    const tomorrow = await call('plan/interruptions', { method: 'POST', headers: h, body: { day: addDays(day, 1) } });
+    assert.equal(tomorrow.statusCode, 400);
+    const del = await call(`plan/interruptions/${int1.body.interruptions[0].id}`, { method: 'DELETE', headers: h });
+    assert.equal(del.body.interruptions.length, 0);
+    assert.equal((await call('plan', { headers: h, query: { day: addDays(day, 1) } })).body.recommendation, null, 'ertangi reja uchun tavsiya yo\u2018q');
+  });
+
   await closeDb();
 });
