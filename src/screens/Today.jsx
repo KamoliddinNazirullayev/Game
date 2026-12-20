@@ -57,7 +57,7 @@ export default function Today({ areas = [] }) {
         <section className="card">
           <div className="row between">
             <h2>Kechki review</h2>
-            <a className="btn sm ghost" href="#/review">Kunni yakunlash</a>
+            <a className="btn sm ghost" href="#/review/daily">Kunni yakunlash</a>
           </div>
           <p className="muted small">Reja natijasi, energiya, kayfiyat va qisqa xulosa. Eslatma soat 21:00 da keladi.</p>
         </section>

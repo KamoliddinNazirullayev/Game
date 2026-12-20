@@ -2,27 +2,29 @@ import { useCallback, useEffect, useState } from 'react';
 import { api, haptic } from '../api.js';
 import { longDate, localToday, addDaysLocal, minutesLabel, shortDate } from '../format.js';
 import WeeklyReview from '../components/WeeklyReview.jsx';
+import Dashboard from '../components/Dashboard.jsx';
 
 const OUTCOMES = [['done', 'Bajarildi'], ['partly', 'Qisman'], ['not_done', 'Bajarilmadi'], ['moved', 'Ertaga']];
 const SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 /** Tahlil: kunlik va haftalik review. */
-export default function Review({ mode }) {
-  const weekly = mode === 'weekly';
-  const go = (m) => { window.location.hash = m === 'weekly' ? '/review/weekly' : '/review'; };
+const MODES = [['', 'Umumiy', 'Umumiy ko\u2018rinish'], ['daily', 'Kunlik', 'Kechki review'], ['weekly', 'Haftalik', 'Haftalik review']];
+
+export default function Review({ mode = '' }) {
+  const m = MODES.find(([k]) => k === mode) || MODES[0];
+  const go = (k) => { window.location.hash = k ? `/review/${k}` : '/review'; };
   return (
     <>
       <header className="page-head">
         <p className="eyebrow">Tahlil</p>
         <div className="row between">
-          <h1>{weekly ? 'Haftalik review' : 'Kechki review'}</h1>
+          <h1>{m[2]}</h1>
           <div className="seg">
-            <button className={!weekly ? 'on' : ''} onClick={() => go('daily')}>Kunlik</button>
-            <button className={weekly ? 'on' : ''} onClick={() => go('weekly')}>Haftalik</button>
+            {MODES.map(([k, l]) => <button key={k} className={m[0] === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>)}
           </div>
         </div>
       </header>
-      {weekly ? <WeeklyReview /> : <Daily />}
+      {m[0] === 'weekly' ? <WeeklyReview /> : m[0] === 'daily' ? <Daily /> : <Dashboard />}
     </>
   );
 }
