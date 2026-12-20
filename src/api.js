@@ -25,3 +25,9 @@ export async function api(path, { method = 'GET', body } = {}) {
 }
 
 export const haptic = (kind = 'light') => tg?.HapticFeedback?.impactOccurred(kind);
+
+/** Tasdiqlash oynasi: Telegram ichida uning o'z oynasi, brauzerda oddiy confirm. */
+export function confirmAction(message) {
+  if (inTelegram && tg.showConfirm) return new Promise((resolve) => tg.showConfirm(message, (ok) => resolve(Boolean(ok))));
+  return Promise.resolve(window.confirm(message));
+}

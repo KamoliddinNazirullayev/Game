@@ -1,25 +1,20 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { api } from '../api.js';
+import Sheet from '../components/Sheet.jsx';
 
-export default function Areas() {
-  const [areas, setAreas] = useState(null);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    api('areas').then((d) => setAreas(d.areas)).catch((e) => setError(e.message));
-  }, []);
+export default function Areas({ areas, reload }) {
+  const [adding, setAdding] = useState(false);
 
   return (
     <>
       <header className="page-head">
         <h1>Yo'nalishlar</h1>
-        <p className="muted">Hayotning 7 ta asosiy yo'nalishi. Har bir maqsad, vazifa, odat va metrika shulardan biriga bog'lanadi.</p>
+        <p className="muted">Har bir maqsad, vazifa, odat va metrika shu yo'nalishlardan biriga bog'lanadi.</p>
       </header>
-      {error && <p className="error">{error}</p>}
-      {!areas && !error && <p className="muted">Yuklanmoqda…</p>}
+      {!areas && <p className="muted">Yuklanmoqda…</p>}
       <div className="grid">
         {areas?.map((a) => (
-          <article key={a.id} className="card area">
+          <a key={a.id} className="card area" href={`#/areas/${a.key}`}>
             <div className="row between">
               <h2>{a.name}</h2>
               {!a.audited && <span className="tag">Audit qilinmagan</span>}
@@ -30,12 +25,38 @@ export default function Areas() {
               <div><dt>Metrika</dt><dd>{a.metrics}</dd></div>
               <div><dt>Odat</dt><dd>{a.habits}</dd></div>
             </dl>
-            {!a.audited && a.goals + a.metrics + a.habits === 0 && (
-              <p className="muted small">Hali ma'lumot yo'q. Taxminiy maqsadlar yaratilmaydi.</p>
-            )}
-          </article>
+          </a>
         ))}
       </div>
+      {areas && <button className="link add-area" onClick={() => setAdding(true)}>+ Yangi yo'nalish</button>}
+      {adding && (
+        <Sheet title="Yangi yo'nalish" onClose={() => setAdding(false)}>
+          <NewArea onSaved={(a) => { setAdding(false); reload(); window.location.hash = `/areas/${a.key}`; }} />
+        </Sheet>
+      )}
     </>
+  );
+}
+
+function NewArea({ onSaved }) {
+  const [name, setName] = useState('');
+  const [description, setDescription] = useState('');
+  const [error, setError] = useState('');
+  async function submit(e) {
+    e.preventDefault();
+    try {
+      const r = await api('areas', { method: 'POST', body: { name, description } });
+      onSaved(r.area);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  return (
+    <form onSubmit={submit} className="form">
+      <label className="field"><span>Nomi</span><input value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} autoFocus /></label>
+      <label className="field"><span>Tavsif (ixtiyoriy)</span><textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} /></label>
+      {error && <p className="error">{error}</p>}
+      <button className="btn wide">Qo'shish</button>
+    </form>
   );
 }
