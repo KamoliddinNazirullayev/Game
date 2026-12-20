@@ -6,6 +6,8 @@ import areas from './_routes/areas.js';
 import metrics from './_routes/metrics.js';
 import goals from './_routes/goals.js';
 import projects from './_routes/projects.js';
+import tasks from './_routes/tasks.js';
+import time from './_routes/time.js';
 import settings from './_routes/settings.js';
 import exportRoute from './_routes/export.js';
 import legacy from './_routes/legacy.js';
@@ -22,6 +24,8 @@ const ROUTES = {
   metrics: { handler: metrics },
   goals: { handler: goals },
   projects: { handler: projects },
+  tasks: { handler: tasks },
+  time: { handler: time },
   settings: { handler: settings },
   export: { handler: exportRoute },
   legacy: { handler: legacy },

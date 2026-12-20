@@ -267,6 +267,79 @@ test('DB', { skip }, async (t) => {
     assert.equal(area.body.goals.length, 2);
   });
 
+  await t.test('Vazifalar: inbox, bugun, meros, qidiruv, holat', async () => {
+    const h = cookie();
+    const { today } = await import('../api/_lib/time.js');
+    const { addDays } = await import('../api/_lib/time.js');
+    const day = today('Asia/Tashkent');
+    const inbox = await call('tasks', { method: 'POST', headers: h, body: { title: 'Daraja Mock GTM rejasi' } });
+    assert.equal(inbox.statusCode, 201);
+    assert.equal(inbox.body.task.status, 'inbox');
+    const todayTask = await call('tasks', { method: 'POST', headers: h, body: { title: 'Mijozga taklif yuborish', due_date: day, priority: 1 } });
+    assert.equal(todayTask.body.task.status, 'planned');
+    const overdue = await call('tasks', { method: 'POST', headers: h, body: { title: 'Hisobot', due_date: addDays(day, -2) } });
+    const later = await call('tasks', { method: 'POST', headers: h, body: { title: 'Jamoa uchrashuvi', due_date: addDays(day, 3) } });
+
+    const [proj] = await query("SELECT id, area_id, goal_id FROM lifeos.projects WHERE title = 'Client Acquisition tizimi'");
+    const inherited = await call('tasks', { method: 'POST', headers: h, body: { title: 'Lead manbalari ro\'yxati', project_id: proj.id } });
+    assert.equal(inherited.body.task.area_id, proj.area_id, 'loyihadan yo\'nalish');
+    assert.equal(inherited.body.task.goal_id, proj.goal_id, 'loyihadan maqsad');
+
+    const v = async (view, extra = {}) => (await call('tasks', { headers: h, query: { view, ...extra } })).body.tasks.map((x) => x.title);
+    assert.deepEqual((await v('inbox')).sort(), ["Daraja Mock GTM rejasi", "Lead manbalari ro'yxati", 'Budjet tuzish'].sort());
+    assert.deepEqual(await v('today'), ['Mijozga taklif yuborish', 'Hisobot'], 'ustuvorlik bo\'yicha, muddati o\'tgani ham bugunda');
+    assert.deepEqual(await v('upcoming'), ['Jamoa uchrashuvi']);
+    assert.deepEqual(await v('open', { q: 'taklif' }), ['Mijozga taklif yuborish']);
+    assert.deepEqual(await v('open', { goal_id: proj.goal_id }), ["Lead manbalari ro'yxati"]);
+
+    const moved = await call(`tasks/${inbox.body.task.id}`, { method: 'PATCH', headers: h, body: { due_date: day } });
+    assert.equal(moved.body.task.status, 'planned', 'inbox vazifaga muddat qo\'yilsa rejaga o\'tadi');
+    const done = await call(`tasks/${overdue.body.task.id}`, { method: 'PATCH', headers: h, body: { status: 'done' } });
+    assert.ok(done.body.task.completed_at);
+    assert.ok((await v('done')).includes('Hisobot'));
+    const reopened = await call(`tasks/${overdue.body.task.id}`, { method: 'PATCH', headers: h, body: { status: 'planned' } });
+    assert.equal(reopened.body.task.completed_at, null);
+    const bad = await call('tasks', { method: 'POST', headers: h, body: { title: '' } });
+    assert.equal(bad.statusCode, 400);
+    await call(`tasks/${later.body.task.id}`, { method: 'DELETE', headers: h });
+    assert.deepEqual(await v('upcoming'), [], 'arxivlangan vazifa ko\'rinmaydi');
+  });
+
+  await t.test('Vaqt: taymer, qo\'lda yozuv, kunlik jami', async () => {
+    const h = cookie();
+    const [task] = await query("SELECT id FROM lifeos.tasks WHERE title = 'Mijozga taklif yuborish'");
+    const [other] = await query("SELECT id FROM lifeos.tasks WHERE title = 'Daraja Mock GTM rejasi'");
+    const start = await call('time/timer', { method: 'POST', headers: h, body: { task_id: task.id } });
+    assert.equal(start.body.timer.task_id, task.id);
+    const [st] = await query('SELECT status FROM lifeos.tasks WHERE id = $1', [task.id]);
+    assert.equal(st.status, 'in_progress');
+    // Taymer 25 daqiqa oldin boshlangandek
+    await query(`UPDATE lifeos.settings SET value = jsonb_set(value, '{started_at}', to_jsonb((now() - interval '25 minutes')::text)) WHERE key = 'active_timer'`);
+    const sw = await call('time/timer', { method: 'POST', headers: h, body: { task_id: other.id } });
+    assert.equal(sw.body.stopped.minutes, 25, 'boshqa vazifaga o\'tganda oldingisi saqlanadi');
+    const stop = await call('time/timer', { method: 'DELETE', headers: h });
+    assert.equal(stop.body.entry, null, '1 daqiqadan kam yozilmaydi');
+    assert.equal((await call('time/timer', { headers: h })).body.timer, null);
+
+    // Unutilgan taymer 12 soat bilan cheklanadi
+    await call('time/timer', { method: 'POST', headers: h, body: { task_id: task.id } });
+    await query(`UPDATE lifeos.settings SET value = jsonb_set(value, '{started_at}', to_jsonb((now() - interval '20 hours')::text)) WHERE key = 'active_timer'`);
+    const capped = await call('time/timer', { method: 'DELETE', headers: h });
+    assert.equal(capped.body.entry.minutes, 720);
+    assert.equal(capped.body.capped, true);
+
+    const manual = await call('time', { method: 'POST', headers: h, body: { task_id: task.id, minutes: 40 } });
+    assert.equal(manual.statusCode, 201);
+    const future = await call('time', { method: 'POST', headers: h, body: { minutes: 10, day: '2099-01-01' } });
+    assert.equal(future.statusCode, 400);
+    const detail = await call(`tasks/${task.id}`, { headers: h });
+    assert.equal(detail.body.task.spent_min, 25 + 40 + 720);
+    const del = await call(`time/${capped.body.entry.id}`, { method: 'DELETE', headers: h });
+    assert.equal(del.statusCode, 200);
+    const day = await call('time', { headers: h });
+    assert.equal(day.body.totals.total, 65);
+  });
+
   await t.test('Cron: eslatmalar yoqilmaguncha hech narsa yubormaydi', async () => {
     assert.equal((await call('cron', { query: { job: 'morning' } })).statusCode, 401);
     const res = await call('cron', { query: { job: 'morning' }, headers: { authorization: 'Bearer cronsecret123' } });

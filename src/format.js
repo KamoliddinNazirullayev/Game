@@ -73,3 +73,26 @@ export function dateWithYear(iso) {
   const d = new Date(iso + 'T12:00:00');
   return `${d.getDate()}-${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
+
+/** 80 -> "1 soat 20 daq" */
+export function minutesLabel(m) {
+  const v = Math.max(0, Math.round(m || 0));
+  const h = Math.floor(v / 60), mm = v % 60;
+  if (!h) return `${mm} daq`;
+  return mm ? `${h} soat ${mm} daq` : `${h} soat`;
+}
+
+export function addDaysLocal(iso, n) {
+  const d = new Date(iso + 'T12:00:00');
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Muddat yorlig'i: "Bugun", "Ertaga", "Kecha", yoki "24-dekabr" */
+export function dueLabel(iso, todayIso) {
+  if (!iso) return '';
+  if (iso === todayIso) return 'Bugun';
+  if (iso === addDaysLocal(todayIso, 1)) return 'Ertaga';
+  if (iso === addDaysLocal(todayIso, -1)) return 'Kecha';
+  return iso.slice(0, 4) === todayIso.slice(0, 4) ? shortDate(iso) : dateWithYear(iso);
+}
