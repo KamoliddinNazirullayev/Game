@@ -5,7 +5,7 @@ import { localToday, addDaysLocal } from '../format.js';
 const WHEN = [['', 'Inbox'], ['today', 'Bugun'], ['tomorrow', 'Ertaga']];
 
 /** Bir qatorda vazifa qo'shish: nom yozib Enter. Muddat tugmasi bilan bugun/ertaga. */
-export default function TaskQuickAdd({ defaultWhen = '', context = {}, onAdded, autoFocus = false }) {
+export default function TaskQuickAdd({ defaultWhen = '', context = {}, onAdded, autoFocus = false, showWhen = true }) {
   const [title, setTitle] = useState('');
   const [when, setWhen] = useState(defaultWhen);
   const [error, setError] = useState('');
@@ -35,11 +35,11 @@ export default function TaskQuickAdd({ defaultWhen = '', context = {}, onAdded, 
         <input className="grow" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Yangi vazifa…" maxLength={200} autoFocus={autoFocus} aria-label="Yangi vazifa" />
         <button className="btn" disabled={busy || !title.trim()}>Qo'shish</button>
       </div>
-      <div className="chips">
+      {showWhen && <div className="chips">
         {WHEN.map(([k, l]) => (
           <button type="button" key={k} className={`chip ${when === k ? 'on' : ''}`} onClick={() => setWhen(k)}>{l}</button>
         ))}
-      </div>
+      </div>}
       {error && <p className="error">{error}</p>}
     </form>
   );

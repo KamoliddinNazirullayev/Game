@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { longDate } from '../format.js';
+import { longDate, localToday, addDaysLocal } from '../format.js';
 import Sheet from '../components/Sheet.jsx';
 import HabitRow from '../components/HabitRow.jsx';
 import HabitDetail from '../components/HabitDetail.jsx';
+import DailyPlan from '../components/DailyPlan.jsx';
 
 export default function Today({ areas = [] }) {
+  const [which, setWhich] = useState('today');
   const [habits, setHabits] = useState(null);
   const [open, setOpen] = useState(null);
+  const todayIso = localToday();
+  const day = which === 'today' ? todayIso : addDaysLocal(todayIso, 1);
 
   const load = useCallback(() => api('habits').then((d) => setHabits(d.habits)).catch(() => setHabits([])), []);
   useEffect(() => { load(); }, [load]);
@@ -22,27 +26,32 @@ export default function Today({ areas = [] }) {
   return (
     <>
       <header className="page-head">
-        <p className="eyebrow">Bugun</p>
-        <h1>{longDate()}</h1>
+        <p className="eyebrow">{which === 'today' ? 'Bugun' : 'Ertaga'}</p>
+        <div className="row between">
+          <h1>{longDate(new Date(day + 'T12:00:00'))}</h1>
+          <div className="seg" role="tablist">
+            <button className={which === 'today' ? 'on' : ''} onClick={() => setWhich('today')}>Bugun</button>
+            <button className={which === 'tomorrow' ? 'on' : ''} onClick={() => setWhich('tomorrow')}>Ertaga</button>
+          </div>
+        </div>
       </header>
 
-      <section className="card">
-        <div className="row between">
-          <h2>Bugungi odatlar</h2>
-          {todays.length > 0 && <span className="muted small">{done}/{todays.length}</span>}
-        </div>
-        {habits === null ? <p className="muted small">Yuklanmoqda…</p> : todays.length === 0 ? (
-          <p className="muted small">{habits.length ? "Bugun rejada odat yo'q." : "Hali odat qo'shilmagan."}</p>
-        ) : (
-          <div className="list">{todays.map((h) => <HabitRow key={h.id} habit={h} onOpen={setOpen} onChanged={load} />)}</div>
-        )}
-        <a className="link small" href="#/habits">{habits?.length ? 'Barcha odatlar' : "Odat qo'shish"} ›</a>
-      </section>
+      <DailyPlan key={day} day={day} isToday={which === 'today'} areas={areas} />
 
-      <section className="card">
-        <h2>Kunlik reja</h2>
-        <p className="muted">Ertalabki reja, bugungi 3 asosiy ish va kechki review 5–6-bosqichlarda ishga tushadi. Hozircha vazifalarni <a href="#/tasks">Vazifalar</a> bo'limida yuriting.</p>
-      </section>
+      {which === 'today' && (
+        <section className="card">
+          <div className="row between">
+            <h2>Bugungi odatlar</h2>
+            {todays.length > 0 && <span className="muted small">{done}/{todays.length}</span>}
+          </div>
+          {habits === null ? <p className="muted small">Yuklanmoqda…</p> : todays.length === 0 ? (
+            <p className="muted small">{habits.length ? "Bugun rejada odat yo'q." : "Hali odat qo'shilmagan."}</p>
+          ) : (
+            <div className="list">{todays.map((h) => <HabitRow key={h.id} habit={h} onOpen={setOpen} onChanged={load} />)}</div>
+          )}
+          <a className="link small" href="#/habits">{habits?.length ? 'Barcha odatlar' : "Odat qo'shish"} ›</a>
+        </section>
+      )}
 
       {open && (
         <Sheet title={open.name} onClose={() => setOpen(null)}>

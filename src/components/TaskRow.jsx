@@ -3,7 +3,7 @@ import { dueLabel, minutesLabel } from '../format.js';
 import { useTimer, startTimer, stopTimer } from '../timer.js';
 
 /** Vazifa qatori: belgilash, asosiy ma'lumot, taymer. Bosilsa tahrirlash oynasi ochiladi. */
-export default function TaskRow({ task: t, today, onOpen, onChanged, showContext = true }) {
+export default function TaskRow({ task: t, today, onOpen, onChanged, showContext = true, actions = null }) {
   const timer = useTimer();
   const running = timer?.task_id === t.id;
   const done = t.status === 'done';
@@ -40,6 +40,7 @@ export default function TaskRow({ task: t, today, onOpen, onChanged, showContext
         <div className="task-title">{t.priority === 1 && !done && <span className="prio" title="Yuqori ustuvorlik">●</span>}{t.title}</div>
         {meta.length > 0 && <div className="muted small task-meta">{meta.reduce((acc, el, i) => (i ? [...acc, ' · ', el] : [el]), [])}</div>}
       </div>
+      {actions}
       {!done && (
         <button className={`timer-btn ${running ? 'on' : ''}`} onClick={timerClick} aria-label={running ? "Taymerni to'xtatish" : 'Taymerni boshlash'}>
           {running ? <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><rect x="4" y="4" width="8" height="8" rx="1" fill="currentColor" /></svg>
