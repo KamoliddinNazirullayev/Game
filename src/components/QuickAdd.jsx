@@ -3,18 +3,20 @@ import { api } from '../api.js';
 import { formatValue } from '../format.js';
 import Sheet from './Sheet.jsx';
 import ValueForm from './ValueForm.jsx';
+import TaskQuickAdd from './TaskQuickAdd.jsx';
 
-/** "+" tugmasi: istalgan ekrandan metrika qiymatini tez yozish. Keyingi bosqichlarda vazifa, odat, vaqt qo'shiladi. */
+/** "+" tugmasi: istalgan ekrandan vazifa yoki metrika qiymatini tez yozish. */
 export default function QuickAdd({ onChange }) {
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState('task');
   const [metrics, setMetrics] = useState(null);
   const [selected, setSelected] = useState('');
   const [q, setQ] = useState('');
   const [saved, setSaved] = useState('');
 
   useEffect(() => {
-    if (open) api('metrics').then((d) => setMetrics(d.metrics)).catch(() => setMetrics([]));
-  }, [open]);
+    if (open && mode === 'metric') api('metrics').then((d) => setMetrics(d.metrics)).catch(() => setMetrics([]));
+  }, [open, mode]);
 
   const filtered = useMemo(
     () => (metrics || []).filter((m) => `${m.name} ${m.area_name}`.toLowerCase().includes(q.trim().toLowerCase())),
@@ -33,7 +35,17 @@ export default function QuickAdd({ onChange }) {
     <>
       <button className="fab" onClick={() => setOpen(true)} aria-label="Tez kiritish">+</button>
       {open && (
-        <Sheet title={metric ? metric.name : 'Metrika qiymatini yozish'} onClose={close}>
+        <Sheet title={metric ? metric.name : 'Tez kiritish'} onClose={close}>
+          {!metric && (
+            <div className="seg full" role="tablist">
+              <button className={mode === 'task' ? 'on' : ''} onClick={() => { setMode('task'); setSaved(''); }}>Vazifa</button>
+              <button className={mode === 'metric' ? 'on' : ''} onClick={() => { setMode('metric'); setSaved(''); }}>Metrika qiymati</button>
+            </div>
+          )}
+          {mode === 'task' && (
+            <TaskQuickAdd autoFocus onAdded={(t) => { setSaved(`"${t.title}" ${t.due_date ? 'rejaga' : "Inbox'ga"} qo'shildi.`); onChange?.(); }} />
+          )}
+          {mode === 'metric' && <>
           {!metrics && <p className="muted">Yuklanmoqda…</p>}
           {metrics && metrics.length === 0 && (
             <p className="muted">Hali metrika yo'q. Avval <a href="#/areas" onClick={close}>yo'nalish sahifasida</a> metrika yarating.</p>
@@ -60,6 +72,7 @@ export default function QuickAdd({ onChange }) {
               <button className="link small" onClick={() => setSelected('')}>Boshqa metrika</button>
             </>
           )}
+          </>}
           {saved && <p className="notice">{saved}</p>}
         </Sheet>
       )}

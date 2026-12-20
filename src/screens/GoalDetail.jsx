@@ -8,6 +8,9 @@ import GoalRow, { GOAL_STATUS } from '../components/GoalRow.jsx';
 import GoalProgress from '../components/GoalProgress.jsx';
 import ProjectForm, { PROJECT_STATUS } from '../components/ProjectForm.jsx';
 import ValueForm from '../components/ValueForm.jsx';
+import TaskRow from '../components/TaskRow.jsx';
+import TaskForm from '../components/TaskForm.jsx';
+import TaskQuickAdd from '../components/TaskQuickAdd.jsx';
 import LineChart from '../components/LineChart.jsx';
 
 const PRIORITY = { 1: 'Yuqori', 2: "O'rta", 3: 'Past' };
@@ -15,6 +18,8 @@ const PRIORITY = { 1: 'Yuqori', 2: "O'rta", 3: 'Past' };
 export default function GoalDetail({ id, areas = [] }) {
   const [data, setData] = useState(null);
   const [metric, setMetric] = useState(null);
+  const [tasks, setTasks] = useState({ tasks: [] });
+  const [openTask, setOpenTask] = useState(null);
   const [sheet, setSheet] = useState(null);
   const [error, setError] = useState('');
 
@@ -23,6 +28,7 @@ export default function GoalDetail({ id, areas = [] }) {
       const d = await api(`goals/${id}`);
       setData(d);
       setMetric(d.goal.metric_id ? await api(`metrics/${d.goal.metric_id}`) : null);
+      setTasks(await api(`tasks?view=open&goal_id=${id}`));
     } catch (e) {
       setError(e.message);
     }
@@ -104,7 +110,14 @@ export default function GoalDetail({ id, areas = [] }) {
             ))}
           </ul>
         )}
-        <p className="muted small">Vazifalar 3-bosqichda loyiha va maqsadlarga bog'lanadi.</p>
+      </section>
+
+      <section className="card">
+        <h2>Ochiq vazifalar</h2>
+        <TaskQuickAdd context={{ goal_id: g.id }} onAdded={load} />
+        <div className="list">
+          {tasks.tasks.map((t) => <TaskRow key={t.id} task={t} today={tasks.today} onOpen={setOpenTask} onChanged={load} />)}
+        </div>
       </section>
 
       <div className="actions status-actions">
@@ -115,6 +128,7 @@ export default function GoalDetail({ id, areas = [] }) {
       </div>
       <button className="link danger small" onClick={archive}>Maqsadni arxivlash</button>
 
+      {openTask && <Sheet title="Vazifa" onClose={() => setOpenTask(null)}><TaskForm task={openTask} areas={areas} onSaved={() => { setOpenTask(null); load(); }} onClose={() => setOpenTask(null)} /></Sheet>}
       {sheet === 'edit' && <Sheet title="Maqsadni tahrirlash" onClose={close}><GoalForm areas={areas} goal={g} onSaved={() => { close(); load(); }} /></Sheet>}
       {sheet === 'child' && <Sheet title="Kichik maqsad" onClose={close}><GoalForm areas={areas} defaultAreaId={g.area_id} defaultParentId={g.id} onSaved={() => { close(); load(); }} /></Sheet>}
       {sheet === 'project' && <Sheet title="Yangi loyiha" onClose={close}><ProjectForm areas={areas} goals={[g]} defaultGoalId={g.id} onSaved={() => { close(); load(); }} /></Sheet>}

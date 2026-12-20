@@ -11,6 +11,9 @@ import MetricDetail from './screens/MetricDetail.jsx';
 import Goals from './screens/Goals.jsx';
 import GoalDetail from './screens/GoalDetail.jsx';
 import QuickAdd from './components/QuickAdd.jsx';
+import TimerBar from './components/TimerBar.jsx';
+import Tasks from './screens/Tasks.jsx';
+import { refreshTimer } from './timer.js';
 
 // Navigatsiya 4 bosqichli siklni takrorlaydi: Execution, Planning, Direction, Review
 const TABS = [
@@ -23,7 +26,7 @@ const TABS = [
 
 const SCREENS = {
   today: () => <Today />,
-  tasks: () => <Upcoming title="Vazifalar" stage={3} text="Inbox, bugungi va kelgusi vazifalar, loyihalar, filtr va qidiruv." />,
+  tasks: (ctx) => <Tasks areas={ctx.areas || []} />,
   goals: (ctx) => (ctx.param ? <GoalDetail key={ctx.param} id={ctx.param} areas={ctx.areas || []} /> : <Goals areas={ctx.areas || []} />),
   areas: (ctx) => (ctx.param ? <AreaDetail key={ctx.param} areaKey={ctx.param} areas={ctx.areas || []} /> : <Areas areas={ctx.areas} reload={ctx.reloadAreas} />),
   metrics: (ctx) => <MetricDetail key={ctx.param} id={ctx.param} areas={ctx.areas || []} />,
@@ -56,7 +59,7 @@ export default function App() {
   }, []);
 
   useEffect(() => { checkSession(); }, []);
-  useEffect(() => { if (auth.state === 'in') reloadAreas(); }, [auth.state]);
+  useEffect(() => { if (auth.state === 'in') { reloadAreas(); refreshTimer(); } }, [auth.state]);
 
   function reloadAreas() {
     return api('areas').then((d) => setAreas(d.areas)).catch(() => {});
@@ -106,7 +109,8 @@ export default function App() {
           })}
         </div>
       </main>
-      <QuickAdd onChange={() => { setVersion((v) => v + 1); reloadAreas(); }} />
+      <TimerBar />
+      <QuickAdd areas={areas || []} onChange={() => { setVersion((v) => v + 1); reloadAreas(); }} />
     </div>
   );
 }
