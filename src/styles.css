@@ -152,3 +152,30 @@ input, select { width: 100%; }
 .grow { flex: 1; min-width: 0; }
 .history .link { white-space: nowrap; }
 @media (min-width: 900px) { .page-head { margin-right: 0; } }
+
+/* 2-bosqich: maqsadlar */
+.goal-row { display: block; padding: 12px 0; border-top: 1px solid var(--line); color: inherit; }
+.goal-row:first-child { border-top: 0; }
+.goal-title { font-weight: 500; }
+.goal-row .meta { margin: 2px 0 6px; }
+.prio { color: var(--accent); font-size: 9px; vertical-align: middle; margin-right: 6px; }
+.goal-progress .bar { height: 6px; border-radius: 6px; background: color-mix(in srgb, var(--muted) 18%, transparent); overflow: hidden; margin-top: 6px; }
+.goal-progress .bar > div { height: 100%; background: var(--accent); border-radius: 6px; }
+.goal-progress.large { margin-bottom: 8px; }
+.goal-progress.large .small { font-size: 15px; }
+.goal-progress.large .bar { height: 8px; }
+.toolbar { margin: 4px 0 12px; gap: 12px; flex-wrap: wrap; }
+.seg { display: inline-flex; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 3px; }
+.seg button { border: 0; background: none; padding: 6px 12px; border-radius: 8px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.seg button.on { background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--accent); font-weight: 600; }
+.suggestions { list-style: none; padding: 0; margin: 8px 0 0; }
+.suggestions li { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.suggestions li:first-child { border-top: 0; }
+.quote { border-left: 3px solid var(--line); padding: 4px 10px; color: var(--muted); margin: 4px 0 8px; }
+.group { border: 1px solid var(--line); border-radius: 12px; padding: 4px 12px 8px; margin: 12px 0; }
+.group legend { font-size: 13px; color: var(--muted); padding: 0 4px; }
+.plain-link { color: inherit; }
+.link-row { background: none; border: 0; padding: 0; text-align: left; cursor: pointer; color: inherit; font: inherit; }
+.plain li.row { display: flex; }
+.status-actions { margin: 4px 0 8px; }
+@media (max-width: 600px) { .suggestions li { flex-wrap: wrap; } .suggestions li .grow { flex-basis: 100%; } }

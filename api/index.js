@@ -4,6 +4,8 @@ import { ensureSchema } from './_lib/migrations.js';
 import session from './_routes/session.js';
 import areas from './_routes/areas.js';
 import metrics from './_routes/metrics.js';
+import goals from './_routes/goals.js';
+import projects from './_routes/projects.js';
 import settings from './_routes/settings.js';
 import exportRoute from './_routes/export.js';
 import legacy from './_routes/legacy.js';
@@ -18,6 +20,8 @@ const ROUTES = {
   cron: { handler: cron, public: true },
   areas: { handler: areas },
   metrics: { handler: metrics },
+  goals: { handler: goals },
+  projects: { handler: projects },
   settings: { handler: settings },
   export: { handler: exportRoute },
   legacy: { handler: legacy },

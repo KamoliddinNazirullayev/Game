@@ -1,0 +1,14 @@
+// Product Spec (20.12.2026) da foydalanuvchi o'zi yozgan maqsadlar. Ular avtomatik yaratilmaydi (qoida 9):
+// ilovada ro'yxat sifatida ko'rsatiladi, foydalanuvchi tahrirlab tasdiqlasa, keyingina maqsad bo'ladi.
+// Raqam yoki muddat spec'da bo'lmasa, bo'sh qoldiriladi (qoida 8).
+export const GOAL_SUGGESTIONS = [
+  { key: 'income-10k', area: 'business', title: 'Oylik sof daromad $10,000+', target_value: 10000, unit: 'USD', target_date: '2027-12-31', source: '2027-yil oxirigacha $10,000+ oylik sof daromad' },
+  { key: 'synonym-turnover', area: 'business', title: 'Synonym Agency: oylik oborot $20,000+', target_value: 20000, unit: 'USD', source: 'Synonym Agency: $20,000+ oylik oborot' },
+  { key: 'synonym-clients', area: 'business', title: 'Synonym Agency: 15 ta faol mijoz', target_value: 15, unit: 'mijoz', source: '15 ta faol mijoz' },
+  { key: 'synonym-check', area: 'business', title: "O'rtacha chek $1,000+", target_value: 1000, unit: 'USD', source: '$1,000+ o\u2018rtacha chek' },
+  { key: 'daraja-mock', area: 'business', title: 'Daraja Mock: oylik monetizatsiya $500+', target_value: 500, unit: 'USD', source: 'Daraja Mock: $500+ oylik monetizatsiya' },
+  { key: 'savings', area: 'finance', title: "Oyiga $2,000\u20133,000 jamg'arish", target_value: 2000, unit: 'USD', source: 'Oyiga $2,000\u20133,000 jamg\u2018arish istagi' },
+  { key: 'emergency-fund', area: 'finance', title: 'Favqulodda moliyaviy zaxira yaratish', source: 'Favqulodda moliyaviy zaxira yaratish' },
+  { key: 'diversify', area: 'finance', title: 'Daromad manbalarini diversifikatsiya qilish', source: 'Daromad manbalarini diversifikatsiya qilish' },
+  { key: 'financial-freedom', area: 'finance', title: 'Moliyaviy erkinlikka erishish', source: 'Moliyaviy erkinlikka erishish' },
+];

@@ -237,6 +237,16 @@ export const MIGRATIONS = [
       'ALTER TABLE lifeos.metric_values ADD COLUMN IF NOT EXISTS voided_at TIMESTAMPTZ',
     ],
   },
+  {
+    version: 3,
+    name: 'goal_baseline',
+    statements: [
+      // Boshlang'ich qiymat: progress = (joriy - boshlang'ich) / (maqsad - boshlang'ich). Qarzni kamaytirish kabi maqsadlar uchun zarur.
+      'ALTER TABLE lifeos.goals ADD COLUMN IF NOT EXISTS baseline_value NUMERIC',
+      'ALTER TABLE lifeos.goals ADD COLUMN IF NOT EXISTS suggestion_key TEXT',
+      'CREATE INDEX IF NOT EXISTS goals_area_status ON lifeos.goals (area_id, status)',
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;

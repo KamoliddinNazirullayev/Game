@@ -192,6 +192,81 @@ test('DB', { skip }, async (t) => {
     assert.equal(p.body.area.audited, true);
   });
 
+  await t.test('Maqsadlar: takliflar, metrika progressi, ierarxiya, loyihalar', async () => {
+    const h = cookie();
+    const sugg = await call('goals/suggestions', { headers: h });
+    assert.equal(sugg.body.suggestions.length, 9);
+    const [{ g0 }] = await query('SELECT COUNT(*)::int AS g0 FROM lifeos.goals');
+    assert.equal(g0, 0, 'takliflar o\'zi maqsad yaratmaydi');
+
+    const areasRes = await call('areas', { headers: h });
+    const biz = areasRes.body.areas.find((a) => a.key === 'business');
+    const fin = areasRes.body.areas.find((a) => a.key === 'finance');
+
+    // Metrika: daromad 1000 -> 2000; maqsad 10000, boshlang'ich avtomatik 1000
+    const m = await call('metrics', { method: 'POST', headers: h, body: { area_id: biz.id, name: 'Oylik sof daromad', unit: 'USD', value_type: 'money' } });
+    const mid = m.body.metric.id;
+    await call(`metrics/${mid}/values`, { method: 'POST', headers: h, body: { value: 1000, measured_on: '2026-12-01' } });
+    const g = await call('goals', { method: 'POST', headers: h, body: { area_id: biz.id, title: 'Oylik sof daromad $10,000+', metric_id: mid, target_value: 10000, target_date: '2027-12-31', suggestion_key: 'income-10k' } });
+    assert.equal(g.statusCode, 201);
+    assert.equal(g.body.goal.baseline_value, 1000);
+    assert.equal(g.body.goal.current_value, 1000);
+    assert.equal(g.body.goal.progress, 0);
+    assert.equal(g.body.goal.status, 'active');
+    assert.ok(g.body.goal.confirmed_at);
+    await call(`metrics/${mid}/values`, { method: 'POST', headers: h, body: { value: 2800, measured_on: '2026-12-10' } });
+    const gid = g.body.goal.id;
+    const detail = await call(`goals/${gid}`, { headers: h });
+    assert.equal(detail.body.goal.current_value, 2800);
+    assert.equal(detail.body.goal.progress, 0.2, '(2800-1000)/(10000-1000)');
+    assert.equal(detail.body.goal.unit, 'USD');
+    const after = await call('goals/suggestions', { headers: h });
+    assert.ok(!after.body.suggestions.some((x) => x.key === 'income-10k'), 'tasdiqlangan taklif ro\'yxatdan chiqadi');
+
+    // Qarzni kamaytirish: qo'lda qiymat, pasayuvchi maqsad
+    const debt = await call('goals', { method: 'POST', headers: h, body: { area_id: fin.id, title: 'Qarzni yopish', target_value: 0, baseline_value: 5400000, current_value: 4050000, unit: 'UZS' } });
+    assert.equal(debt.body.goal.progress, 0.25);
+    const noNum = await call('goals', { method: 'POST', headers: h, body: { area_id: fin.id, title: 'Favqulodda zaxira' } });
+    assert.equal(noNum.body.goal.progress, null, 'raqamsiz maqsadda progress taxmin qilinmaydi');
+
+    // Ierarxiya: bitta daraja
+    const child = await call('goals', { method: 'POST', headers: h, body: { area_id: biz.id, title: '15 ta faol mijoz', parent_id: gid, target_value: 15, current_value: 4, unit: 'mijoz' } });
+    assert.equal(child.body.goal.parent_title, 'Oylik sof daromad $10,000+');
+    const grand = await call('goals', { method: 'POST', headers: h, body: { area_id: biz.id, title: 'Nevara', parent_id: child.body.goal.id } });
+    assert.equal(grand.statusCode, 400);
+    const self = await call(`goals/${gid}`, { method: 'PATCH', headers: h, body: { parent_id: gid } });
+    assert.equal(self.statusCode, 400);
+    const badDates = await call('goals', { method: 'POST', headers: h, body: { area_id: biz.id, title: 'X', start_date: '2027-02-01', target_date: '2027-01-01' } });
+    assert.equal(badDates.statusCode, 400);
+    const blocked = await call(`goals/${gid}`, { method: 'DELETE', headers: h });
+    assert.equal(blocked.statusCode, 409, 'bolasi bor maqsad arxivlanmaydi');
+
+    // Holat: erishildi -> completed_at, qaytarilsa tozalanadi
+    const ach = await call(`goals/${debt.body.goal.id}`, { method: 'PATCH', headers: h, body: { status: 'achieved' } });
+    assert.ok(ach.body.goal.completed_at);
+    const back = await call(`goals/${debt.body.goal.id}`, { method: 'PATCH', headers: h, body: { status: 'active' } });
+    assert.equal(back.body.goal.completed_at, null);
+
+    // Loyiha maqsad yo'nalishini oladi
+    const p = await call('projects', { method: 'POST', headers: h, body: { title: 'Client Acquisition tizimi', goal_id: gid } });
+    assert.equal(p.statusCode, 201);
+    assert.equal(p.body.project.area_key, 'business');
+    const noArea = await call('projects', { method: 'POST', headers: h, body: { title: 'Yo\'nalishsiz' } });
+    assert.equal(noArea.statusCode, 400);
+    const done = await call(`projects/${p.body.project.id}`, { method: 'PATCH', headers: h, body: { status: 'done' } });
+    assert.ok(done.body.project.completed_at);
+    const withProj = await call(`goals/${gid}`, { headers: h });
+    assert.equal(withProj.body.projects.length, 1);
+    assert.equal(withProj.body.children.length, 1);
+
+    const dismissed = await call('goals/suggestions/financial-freedom', { method: 'POST', headers: h });
+    assert.ok(!dismissed.body.suggestions.some((x) => x.key === 'financial-freedom'));
+    const open = await call('goals?status=open', { headers: h });
+    assert.equal(open.body.goals.length, 4);
+    const area = await call('areas/business', { headers: h });
+    assert.equal(area.body.goals.length, 2);
+  });
+
   await t.test('Cron: eslatmalar yoqilmaguncha hech narsa yubormaydi', async () => {
     assert.equal((await call('cron', { query: { job: 'morning' } })).statusCode, 401);
     const res = await call('cron', { query: { job: 'morning' }, headers: { authorization: 'Bearer cronsecret123' } });

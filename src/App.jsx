@@ -8,6 +8,8 @@ import Settings from './screens/Settings.jsx';
 import Upcoming from './screens/Upcoming.jsx';
 import AreaDetail from './screens/AreaDetail.jsx';
 import MetricDetail from './screens/MetricDetail.jsx';
+import Goals from './screens/Goals.jsx';
+import GoalDetail from './screens/GoalDetail.jsx';
 import QuickAdd from './components/QuickAdd.jsx';
 
 // Navigatsiya 4 bosqichli siklni takrorlaydi: Execution, Planning, Direction, Review
@@ -22,7 +24,7 @@ const TABS = [
 const SCREENS = {
   today: () => <Today />,
   tasks: () => <Upcoming title="Vazifalar" stage={3} text="Inbox, bugungi va kelgusi vazifalar, loyihalar, filtr va qidiruv." />,
-  goals: () => <Upcoming title="Maqsadlar" stage={2} text="Maqsadlar yo'nalishlar bo'yicha, metrikaga bog'langan progress, loyihalar." />,
+  goals: (ctx) => (ctx.param ? <GoalDetail key={ctx.param} id={ctx.param} areas={ctx.areas || []} /> : <Goals areas={ctx.areas || []} />),
   areas: (ctx) => (ctx.param ? <AreaDetail key={ctx.param} areaKey={ctx.param} areas={ctx.areas || []} /> : <Areas areas={ctx.areas} reload={ctx.reloadAreas} />),
   metrics: (ctx) => <MetricDetail key={ctx.param} id={ctx.param} areas={ctx.areas || []} />,
   review: () => <Upcoming title="Tahlil" stage={7} text="Kunlik va haftalik review'lar, metrika dinamikasi, haftalik statistika." />,
