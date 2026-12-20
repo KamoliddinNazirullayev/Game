@@ -54,6 +54,10 @@ export async function importLegacy() {
         FROM public.logs l JOIN lifeos.habits h ON h.legacy_ref = 'habit:' || l.ref_id
         WHERE l.kind = 'habit'
         ON CONFLICT DO NOTHING`]);
+      // Eski loglar odat yaratilishidan oldin bo'lishi mumkin: boshlanish sanasi birinchi logdan kech bo'lmasin
+      steps.push([`UPDATE lifeos.habits h SET started_on = sub.first_day
+        FROM (SELECT habit_id, MIN(day) AS first_day FROM lifeos.habit_logs GROUP BY habit_id) sub
+        WHERE sub.habit_id = h.id AND h.legacy_ref IS NOT NULL AND sub.first_day < h.started_on`]);
     }
   }
 

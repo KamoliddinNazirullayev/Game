@@ -8,6 +8,7 @@ import goals from './_routes/goals.js';
 import projects from './_routes/projects.js';
 import tasks from './_routes/tasks.js';
 import time from './_routes/time.js';
+import habits from './_routes/habits.js';
 import settings from './_routes/settings.js';
 import exportRoute from './_routes/export.js';
 import legacy from './_routes/legacy.js';
@@ -26,6 +27,7 @@ const ROUTES = {
   projects: { handler: projects },
   tasks: { handler: tasks },
   time: { handler: time },
+  habits: { handler: habits },
   settings: { handler: settings },
   export: { handler: exportRoute },
   legacy: { handler: legacy },

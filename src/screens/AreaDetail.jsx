@@ -6,13 +6,20 @@ import MetricForm from '../components/MetricForm.jsx';
 import MetricRow from '../components/MetricRow.jsx';
 import GoalRow from '../components/GoalRow.jsx';
 import GoalForm from '../components/GoalForm.jsx';
+import HabitRow from '../components/HabitRow.jsx';
+import HabitForm from '../components/HabitForm.jsx';
+import HabitDetail from '../components/HabitDetail.jsx';
 
 export default function AreaDetail({ areaKey, areas }) {
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [sheet, setSheet] = useState(null); // 'metric' | 'edit'
 
-  const load = useCallback(() => api(`areas/${areaKey}`).then(setData).catch((e) => setError(e.message)), [areaKey]);
+  const [habits, setHabits] = useState([]);
+  const load = useCallback(() => api(`areas/${areaKey}`).then((d) => {
+    setData(d);
+    return api(`habits?area_id=${d.area.id}`).then((h) => setHabits(h.habits));
+  }).catch((e) => setError(e.message)), [areaKey]);
   useEffect(() => { load(); }, [load]);
 
   if (error) return <p className="error">{error}</p>;
@@ -55,8 +62,16 @@ export default function AreaDetail({ areaKey, areas }) {
         )}
       </section>
 
-      <section className="card muted-card">
-        <div className="row between"><h2>Odatlar</h2><span className="muted small">{area.habits ? `${area.habits} ta · ` : ''}4-bosqich</span></div>
+      <section className="card">
+        <div className="row between">
+          <h2>Odatlar</h2>
+          <button className="link small" onClick={() => setSheet('habit')}>+ Odat</button>
+        </div>
+        {habits.length === 0 ? (
+          <p className="muted small">Bu yo'nalishda faol odat yo'q.</p>
+        ) : (
+          <div className="list">{habits.map((h) => <HabitRow key={h.id} habit={h} onOpen={(x) => setSheet({ habit: x })} onChanged={load} />)}</div>
+        )}
       </section>
 
       {sheet === 'metric' && (
@@ -67,6 +82,16 @@ export default function AreaDetail({ areaKey, areas }) {
       {sheet === 'goal' && (
         <Sheet title="Yangi maqsad" onClose={() => setSheet(null)}>
           <GoalForm areas={areas} defaultAreaId={area.id} onSaved={(g) => { setSheet(null); window.location.hash = `/goals/${g.id}`; }} />
+        </Sheet>
+      )}
+      {sheet === 'habit' && (
+        <Sheet title="Yangi odat" onClose={() => setSheet(null)}>
+          <HabitForm areas={areas} defaultAreaId={area.id} onSaved={() => { setSheet(null); load(); }} />
+        </Sheet>
+      )}
+      {sheet?.habit && (
+        <Sheet title={sheet.habit.name} onClose={() => setSheet(null)}>
+          <HabitDetail habit={sheet.habit} areas={areas} onChanged={load} onClose={() => setSheet(null)} />
         </Sheet>
       )}
       {sheet === 'edit' && (

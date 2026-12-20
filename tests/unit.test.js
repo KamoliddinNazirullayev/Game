@@ -52,3 +52,44 @@ test('Vaqt yordamchilari', () => {
   assert.equal(addDays('2026-12-31', 1), '2027-01-01');
   assert.equal(today('Asia/Tashkent', new Date('2026-12-20T20:30:00Z')), '2026-12-21');
 });
+
+test('Odatlar: jadval, bugungi holat va izchillik (streak/jazo yo\'q)', async () => {
+  const { isoDow, weekStart, isScheduled, summarize, rate30 } = await import('../api/_lib/habits.js');
+  assert.equal(isoDow('2026-12-21'), 1); // dushanba
+  assert.equal(isoDow('2026-12-20'), 7); // yakshanba
+  assert.equal(weekStart('2026-12-20'), '2026-12-14');
+  const wd = { frequency_type: 'weekdays', weekdays: [1, 3, 5], started_on: '2026-11-01' };
+  assert.equal(isScheduled(wd, '2026-12-21'), true);
+  assert.equal(isScheduled(wd, '2026-12-22'), false);
+  assert.equal(isScheduled({ ...wd, started_on: '2026-12-25' }, '2026-12-21'), false);
+
+  const daily = { frequency_type: 'daily', started_on: '2026-12-11' };
+  const logs = {};
+  for (let i = 0; i < 10; i++) logs[addDays('2026-12-11', i)] = { status: i < 6 ? 'done' : i === 6 ? 'skipped' : null };
+  for (const k of Object.keys(logs)) if (!logs[k].status) delete logs[k];
+  // 11..20 dekabr: 6 bajarilgan, 1 o'tkazilgan, 20-dekabr (bugun) hali belgilanmagan -> 6/8
+  assert.equal(rate30(daily, logs, '2026-12-20'), 6 / 8);
+  const s = summarize(daily, logs, '2026-12-20');
+  assert.equal(s.due_today, true);
+  assert.equal(s.today_status, null);
+  assert.equal(s.last_14.length, 14);
+  assert.equal(s.last_14[13].day, '2026-12-20');
+  assert.equal(summarize(daily, { ...logs, '2026-12-20': { status: 'done' } }, '2026-12-20').due_today, false);
+  assert.equal(rate30({ ...daily, started_on: '2026-12-20' }, {}, '2026-12-20'), null, 'birinchi kun bugun bajarilmasa foiz yo\'q');
+
+  const tpw = { frequency_type: 'times_per_week', times_per_week: 3, started_on: '2026-11-23' };
+  const w = { '2026-12-15': { status: 'done' }, '2026-12-17': { status: 'done' }, '2026-12-19': { status: 'done' } };
+  const sw = summarize(tpw, w, '2026-12-20');
+  assert.deepEqual(sw.week, { done: 3, target: 3 });
+  assert.equal(sw.due_today, false, 'haftalik maqsad bajarilgan');
+  // To'liq haftalar: 23.11 (0), 30.11 (0), 7.12 (0); 14.12 hafta hali tugamagan
+  assert.equal(rate30(tpw, w, '2026-12-20'), 0);
+  assert.equal(rate30(tpw, w, '2026-12-21'), 1 / 4);
+});
+
+test('Odatlar: boshlanishdan oldingi loglar haftalik hisobni buzmaydi', async () => {
+  const { summarize } = await import('../api/_lib/habits.js');
+  const h = { frequency_type: 'daily', started_on: '2026-12-20' };
+  const s = summarize(h, { '2026-12-18': { status: 'done' }, '2026-12-19': { status: 'done' } }, '2026-12-20');
+  assert.deepEqual(s.week, { done: 0, target: 1 });
+});

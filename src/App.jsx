@@ -13,6 +13,7 @@ import GoalDetail from './screens/GoalDetail.jsx';
 import QuickAdd from './components/QuickAdd.jsx';
 import TimerBar from './components/TimerBar.jsx';
 import Tasks from './screens/Tasks.jsx';
+import Habits from './screens/Habits.jsx';
 import { refreshTimer } from './timer.js';
 
 // Navigatsiya 4 bosqichli siklni takrorlaydi: Execution, Planning, Direction, Review
@@ -25,7 +26,8 @@ const TABS = [
 ];
 
 const SCREENS = {
-  today: () => <Today />,
+  today: (ctx) => <Today areas={ctx.areas || []} />,
+  habits: (ctx) => <Habits areas={ctx.areas || []} />,
   tasks: (ctx) => <Tasks areas={ctx.areas || []} />,
   goals: (ctx) => (ctx.param ? <GoalDetail key={ctx.param} id={ctx.param} areas={ctx.areas || []} /> : <Goals areas={ctx.areas || []} />),
   areas: (ctx) => (ctx.param ? <AreaDetail key={ctx.param} areaKey={ctx.param} areas={ctx.areas || []} /> : <Areas areas={ctx.areas} reload={ctx.reloadAreas} />),
@@ -35,7 +37,7 @@ const SCREENS = {
 };
 
 // Nav'da qaysi bo'lim belgilanadi (ichki sahifalar o'z bo'limiga tegishli)
-const PARENT = { metrics: 'areas' };
+const PARENT = { metrics: 'areas', habits: 'today' };
 
 function currentRoute() {
   const [key, param] = window.location.hash.replace(/^#\/?/, '').split('/');

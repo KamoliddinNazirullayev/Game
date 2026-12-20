@@ -74,7 +74,8 @@ test('DB', { skip }, async (t) => {
     const first = await counts();
     assert.deepEqual(first, { habits: 2, archived: 1, logs: 3, metrics: 2, vals: 3, reviews: 1, done: 1, inbox: 1 });
 
-    const [h] = await query(`SELECT a.key FROM lifeos.habits h JOIN lifeos.life_areas a ON a.id = h.area_id WHERE h.name = 'Mashq'`);
+    const [h] = await query(`SELECT a.key, h.started_on FROM lifeos.habits h JOIN lifeos.life_areas a ON a.id = h.area_id WHERE h.name = 'Mashq'`);
+    assert.equal(h.started_on, '2026-12-18', 'eski odat birinchi logdan boshlanadi');
     assert.equal(h.key, 'health');
     const [m] = await query(`SELECT unit FROM lifeos.metrics WHERE name = 'Vazn'`);
     assert.equal(m.unit, null, "birlik taxmin qilinmaydi");
@@ -338,6 +339,46 @@ test('DB', { skip }, async (t) => {
     assert.equal(del.statusCode, 200);
     const day = await call('time', { headers: h });
     assert.equal(day.body.totals.total, 65);
+  });
+
+  await t.test('Odatlar: yaratish, belgilash, arxivlash', async () => {
+    const h = cookie();
+    const [area] = await query("SELECT id FROM lifeos.life_areas WHERE key = 'health'");
+    const bad = await call('habits', { method: 'POST', headers: h, body: { name: 'Yugurish', area_id: area.id, frequency_type: 'weekdays', weekdays: [] } });
+    assert.equal(bad.statusCode, 400);
+    const r = await call('habits', { method: 'POST', headers: h, body: { name: 'Yugurish', area_id: area.id, frequency_type: 'weekdays', weekdays: [5, 1, 3, 3] } });
+    assert.equal(r.statusCode, 201);
+    const hb = r.body.habit;
+    assert.deepEqual(hb.weekdays, [1, 3, 5]);
+    assert.equal(hb.rate_30, null);
+    const tpw = await call('habits', { method: 'POST', headers: h, body: { name: 'Kitob', area_id: area.id, frequency_type: 'times_per_week', times_per_week: 3, target_value: 20, unit: 'sahifa' } });
+    assert.equal(tpw.body.habit.times_per_week, 3);
+    assert.equal(tpw.body.habit.due_today, true);
+
+    const logged = await call(`habits/${tpw.body.habit.id}/log`, { method: 'POST', headers: h, body: { value: 25 } });
+    assert.equal(logged.body.habit.today_status, 'done');
+    assert.equal(logged.body.habit.today_value, 25);
+    assert.equal(logged.body.habit.week.done, 1);
+    const skip = await call(`habits/${tpw.body.habit.id}/log`, { method: 'POST', headers: h, body: { status: 'skipped' } });
+    assert.equal(skip.body.habit.today_status, 'skipped', 'qayta belgilash yangilaydi, ikkinchi yozuv qo\'shmaydi');
+    const [{ n }] = await query('SELECT COUNT(*)::int AS n FROM lifeos.habit_logs WHERE habit_id = $1', [tpw.body.habit.id]);
+    assert.equal(n, 1);
+    const future = await call(`habits/${tpw.body.habit.id}/log`, { method: 'POST', headers: h, body: { day: '2099-01-01' } });
+    assert.equal(future.statusCode, 400);
+    const undo = await call(`habits/${tpw.body.habit.id}/log`, { method: 'DELETE', headers: h });
+    assert.equal(undo.body.habit.today_status, null);
+
+    const patched = await call(`habits/${hb.id}`, { method: 'PATCH', headers: h, body: { frequency_type: 'daily' } });
+    assert.equal(patched.body.habit.weekdays, null);
+    const list = await call(`habits?area_id=${area.id}`, { headers: h });
+    assert.ok(list.body.habits.some((x) => x.name === 'Kitob'));
+    await call(`habits/${hb.id}`, { method: 'DELETE', headers: h });
+    const after = await call(`habits?area_id=${area.id}`, { headers: h });
+    assert.ok(!after.body.habits.some((x) => x.id === hb.id), 'arxivlangan odat ro\'yxatda yo\'q');
+    const [{ still }] = await query('SELECT COUNT(*)::int AS still FROM lifeos.habits WHERE id = $1', [hb.id]);
+    assert.equal(still, 1, 'odat o\'chirilmaydi');
+    const archived = await call('habits?archived=1', { headers: h });
+    assert.ok(archived.body.habits.some((x) => x.id === hb.id));
   });
 
   await t.test('Cron: eslatmalar yoqilmaguncha hech narsa yubormaydi', async () => {
