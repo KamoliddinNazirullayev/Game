@@ -13,7 +13,7 @@ export const TASK_SELECT = `
   SELECT t.id, t.title, t.description, t.priority, t.due_date, t.estimate_min, t.status, t.kind, t.completed_at, t.created_at,
     t.postponed_count, t.last_postponed_at,
     t.area_id, a.key AS area_key, a.name AS area_name,
-    t.goal_id, g.title AS goal_title, t.project_id, p.title AS project_title,
+    t.goal_id, g.title AS goal_title, g.is_focus AS goal_is_focus, t.project_id, p.title AS project_title, p.outcome AS project_outcome,
     (SELECT COALESCE(SUM(minutes), 0)::int FROM lifeos.time_entries e WHERE e.task_id = t.id) AS spent_min
   FROM lifeos.tasks t
   LEFT JOIN lifeos.life_areas a ON a.id = t.area_id

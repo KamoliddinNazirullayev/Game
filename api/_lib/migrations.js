@@ -301,6 +301,21 @@ export const MIGRATIONS = [
       'ALTER TABLE lifeos.tasks ADD COLUMN IF NOT EXISTS last_postponed_at TIMESTAMPTZ',
     ],
   },
+  {
+    version: 8,
+    name: 'interruptions',
+    statements: [
+      // v2.0: "Chalg'idim" — chalg'ishlarni yozib borish (tahlil uchun; ayblov yo'q)
+      `CREATE TABLE IF NOT EXISTS lifeos.interruptions (
+        id SERIAL PRIMARY KEY,
+        day DATE NOT NULL,
+        note TEXT,
+        minutes INT CHECK (minutes IS NULL OR minutes BETWEEN 1 AND 600),
+        task_id INT REFERENCES lifeos.tasks(id),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+      'CREATE INDEX IF NOT EXISTS interruptions_day ON lifeos.interruptions (day)',
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;

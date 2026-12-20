@@ -5,6 +5,9 @@ import Sheet from './Sheet.jsx';
 import TaskRow from './TaskRow.jsx';
 import TaskForm from './TaskForm.jsx';
 import TaskQuickAdd from './TaskQuickAdd.jsx';
+import NextAction from './NextAction.jsx';
+import Interruption from './Interruption.jsx';
+import { useTimer } from '../timer.js';
 
 /**
  * Kunlik reja: niyat, ko'pi bilan 3 ta asosiy ish (MIT), qolgan ishlar va sig'im.
@@ -18,6 +21,8 @@ export default function DailyPlan({ day, isToday, areas }) {
   const [editIntention, setEditIntention] = useState(false);
   const [intention, setIntention] = useState('');
   const [showRest, setShowRest] = useState(true);
+  const [interrupt, setInterrupt] = useState(false);
+  const timer = useTimer();
 
   const load = useCallback(() => api(`plan?day=${day}`).then((d) => {
     setData(d);
@@ -49,6 +54,7 @@ export default function DailyPlan({ day, isToday, areas }) {
   const add = (taskId, isMit = false) => { haptic(); return run(() => api('plan/items', { method: 'POST', body: { day, task_id: taskId, is_mit: isMit } })); };
   const setMit = (t, isMit) => { haptic(); return run(() => api(`plan/items/${t.id}?day=${day}`, { method: 'PATCH', body: { day, is_mit: isMit } })); };
   const remove = (t) => run(() => api(`plan/items/${t.id}?day=${day}`, { method: 'DELETE', body: { day } }));
+  const openTask = (id) => api(`tasks/${id}`).then((d) => setOpen(d.task)).catch((e) => setError(e.message));
 
   if (!data) return <section className="card">{error ? <p className="error">{error}</p> : <p className="muted small">Yuklanmoqda…</p>}</section>;
 
@@ -69,6 +75,8 @@ export default function DailyPlan({ day, isToday, areas }) {
   return (
     <>
       {isToday && <Steps planned={planned} reviewed={plan?.status === 'reviewed'} />}
+      {isToday && <DayStatus status={data.status} onInterrupt={() => setInterrupt(true)} />}
+      {isToday && <NextAction rec={data.recommendation} onOpenTask={openTask} onAdd={() => setAdding(true)} />}
       <section className="card intention-card">
         {!planned || editIntention ? (
           <form onSubmit={saveIntention} className="intention-form">
@@ -115,6 +123,11 @@ export default function DailyPlan({ day, isToday, areas }) {
           <AddToPlan day={day} data={data} onAdd={add} />
         </Sheet>
       )}
+      {interrupt && (
+        <Sheet title="Chalg'idim" onClose={() => setInterrupt(false)}>
+          <Interruption day={day} taskId={timer?.task_id} onSaved={(d) => { setInterrupt(false); setData(d); }} />
+        </Sheet>
+      )}
       {open && (
         <Sheet title="Vazifa" onClose={() => setOpen(null)}>
           <TaskForm task={open} areas={areas} onSaved={() => { setOpen(null); load(); }} onClose={() => setOpen(null)} />
@@ -140,17 +153,52 @@ function Steps({ planned, reviewed }) {
   );
 }
 
+const STATUS_TEXT = {
+  not_planned: 'Reja tuzilmagan',
+  planned: 'Reja tayyor, ish boshlanmagan',
+  in_progress: 'Bajarilmoqda',
+  reviewed: 'Kun yakunlangan',
+};
+
+/** Kun holati: bosqich, asosiy ishlar va chalg'ishlar soni. */
+function DayStatus({ status: s, onInterrupt }) {
+  const parts = [STATUS_TEXT[s.key]];
+  if (s.mits_total) parts.push(`asosiy ishlar ${s.mits_done}/${s.mits_total}`);
+  if (s.interruptions) parts.push(`${s.interruptions} ta chalg'ish`);
+  return (
+    <div className="row between day-status">
+      <span className="small"><span className={`dot ${s.key}`} aria-hidden="true" />{parts.join(' · ')}</span>
+      {s.key !== 'reviewed' && <button className="link small" onClick={onInterrupt}>Chalg'idim</button>}
+    </div>
+  );
+}
+
+function Bar({ label, used, cap }) {
+  const pct = cap ? Math.min(100, Math.round((used / cap) * 100)) : used ? 100 : 0;
+  return (
+    <div className="cap-line">
+      <div className="row between small">
+        <span className="muted">{label} <b style={{ color: 'var(--text)' }}>{minutesLabel(used)}</b> / {minutesLabel(cap)}</span>
+      </div>
+      <div className={`bar ${used > cap ? 'over' : ''}`}><span style={{ width: `${pct}%` }} /></div>
+    </div>
+  );
+}
+
 function Capacity({ capacity: c, totals, isToday, doneCount, total }) {
-  const pct = Math.min(100, Math.round((c.planned_min / c.capacity_min) * 100));
   return (
     <div className="capacity">
       <div className="row between small">
-        <span className="muted">Rejada <b style={{ color: 'var(--text)' }}>{minutesLabel(c.planned_min)}</b> / {minutesLabel(c.capacity_min)}{total ? ` · ${doneCount}/${total} ish` : ''}</span>
+        <span className="muted">{total ? `${doneCount}/${total} ish bajarildi` : 'Rejada ish yo\u2018q'}</span>
         {isToday && <span className="muted">Ishlangan {minutesLabel(totals.total)}</span>}
       </div>
-      <div className={`bar ${c.over ? 'over' : ''}`}><span style={{ width: `${pct}%` }} /></div>
-      {c.over && (
-        <p className="warn small">Reja sig'imdan {minutesLabel(c.planned_min - c.capacity_min)} oshdi. Bitta ishni ertaga qoldiring yoki baholarni qayta ko'ring.</p>
+      <Bar label="Asosiy ishlar" used={c.main_min} cap={c.capacity_min} />
+      <Bar label="Kichik ishlar" used={c.small_min} cap={c.small_capacity_min} />
+      {c.over_main && (
+        <p className="warn small">Asosiy ishlar sig'imdan {minutesLabel(c.main_min - c.capacity_min)} oshdi. Bitta asosiy ishni ertaga qoldiring yoki kichikroq qadamga bo'ling.</p>
+      )}
+      {c.over_small && (
+        <p className="warn small">Kichik ishlar {minutesLabel(c.small_min - c.small_capacity_min)} ko'p. Ularni bir blokka yig'ing yoki bir qismini boshqa kunga o'tkazing.</p>
       )}
       {c.unestimated > 0 && <p className="muted small">{c.unestimated} ta ishga vaqt bahosi qo'yilmagan, hisobga kirmadi.</p>}
     </div>

@@ -4,6 +4,7 @@ import { today, addDays } from '../_lib/time.js';
 import { getSettings } from './settings.js';
 import { TASK_SELECT } from './tasks.js';
 import { dayTotals } from './time.js';
+import { recommend } from '../_lib/nextAction.js';
 
 // Kunlik reja (Planning). Reja vazifalarning o'zini o'zgartirmaydi, faqat "bugun nima qilaman" degan tanlovni saqlaydi.
 // Bitta istisno: rejaga qo'shilgan vazifaning muddati bo'lmasa yoki keyinroq bo'lsa, muddati shu kun bo'ladi,
@@ -37,15 +38,31 @@ async function candidates(day) {
   return rows;
 }
 
+function hourIn(tz) {
+  return Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hourCycle: 'h23', timeZone: tz }).format(new Date()));
+}
+
 export async function getPlan(day) {
   const settings = await getSettings();
+  const tz = settings.timezone;
+  const isToday = day === today(tz);
   const [plan] = await query('SELECT day, intention, planned_at, status FROM lifeos.daily_plans WHERE day = $1', [day]);
   const items = await planItems(day);
   const open = items.filter((t) => t.status !== 'done' && t.status !== 'cancelled');
-  const capacity = Number(settings.daily_capacity_min) || 360;
-  // Sig'im: rejadagi ochiq vazifalarning qolgan bahosi (baho - jami ishlangan vaqt, kamida 0)
+  // Sig'im: asosiy ishlar (MIT) uchun daily_capacity_min, qolgan kichik ishlar uchun small_capacity_min
+  const capacity = Number(settings.daily_capacity_min) || 240;
+  const smallCapacity = settings.small_capacity_min === undefined ? 120 : Number(settings.small_capacity_min);
+  const est = (list) => list.reduce((s, t) => s + (t.estimate_min || 0), 0);
+  const mainMin = est(items.filter((t) => t.is_mit));
+  const smallMin = est(items.filter((t) => !t.is_mit));
+  // Qolgan: rejadagi ochiq vazifalarning qolgan bahosi (baho - jami ishlangan vaqt, kamida 0)
   const remaining = open.reduce((s, t) => s + Math.max((t.estimate_min || 0) - (t.spent_min || 0), 0), 0);
-  const planned = items.reduce((s, t) => s + (t.estimate_min || 0), 0);
+  const planned = mainMin + smallMin;
+  const interruptions = await query('SELECT id, note, minutes, task_id, created_at FROM lifeos.interruptions WHERE day = $1 ORDER BY created_at', [day]);
+  const mits = items.filter((t) => t.is_mit);
+  const status = plan?.status === 'reviewed' ? 'reviewed'
+    : !plan?.planned_at ? 'not_planned'
+    : items.some((t) => t.status === 'done' || t.status === 'in_progress') || (await dayTotals(day)).total > 0 ? 'in_progress' : 'planned';
   return {
     day,
     plan: plan || null,
@@ -54,12 +71,25 @@ export async function getPlan(day) {
     totals: await dayTotals(day),
     capacity: {
       capacity_min: capacity,
+      small_capacity_min: smallCapacity,
+      main_min: mainMin,
+      small_min: smallMin,
       planned_min: planned,
       remaining_min: remaining,
       unestimated: open.filter((t) => !t.estimate_min).length,
-      over: planned > capacity,
+      over_main: mainMin > capacity,
+      over_small: smallMin > smallCapacity,
+      over: planned > capacity + smallCapacity,
     },
     max_mit: Number(settings.max_mit) || 3,
+    status: {
+      key: status,
+      mits_done: mits.filter((t) => t.status === 'done').length,
+      mits_total: mits.length,
+      interruptions: interruptions.length,
+    },
+    interruptions,
+    recommendation: isToday ? await recommend(day, items, hourIn(tz)) : null,
   };
 }
 
@@ -91,6 +121,22 @@ export default async function plan(req, res, [part, idPart]) {
     throw new HttpError(405, "Usul qo'llab-quvvatlanmaydi");
   }
 
+  if (part === 'interruptions') {
+    // "Chalg'idim": tez yozuv. Faqat bugun yoki o'tgan kun uchun.
+    if (day > current) throw new HttpError(400, "Kelajak uchun yozib bo'lmaydi");
+    if (!idPart && req.method === 'POST') {
+      const note = text(body.note, { max: 300, required: false });
+      const minutes = body.minutes ? int(body.minutes, 1, 600) : null;
+      const taskId = body.task_id ? int(body.task_id, 1, 1e9) : null;
+      await query('INSERT INTO lifeos.interruptions (day, note, minutes, task_id) VALUES ($1, $2, $3, $4)', [day, note, minutes, taskId]);
+      return res.status(201).json(await getPlan(day));
+    }
+    if (idPart && req.method === 'DELETE') {
+      await query('DELETE FROM lifeos.interruptions WHERE id = $1', [int(idPart, 1, 1e9)]);
+      return res.status(200).json(await getPlan(day));
+    }
+    throw new HttpError(405, "Usul qo'llab-quvvatlanmaydi");
+  }
   if (part !== 'items') throw new HttpError(404, 'Topilmadi');
   const maxMit = Number(settings.max_mit) || 3;
 
