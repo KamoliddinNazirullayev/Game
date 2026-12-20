@@ -1,36 +1,68 @@
-import { neon } from '@neondatabase/serverless';
+import { neon, types as neonTypes } from '@neondatabase/serverless';
 
-export const sql = neon(process.env.DATABASE_URL);
+// DATE -> 'YYYY-MM-DD' satr, NUMERIC/BIGINT -> son. Ikkala drayverda bir xil natija.
+const PARSERS = {
+  1082: (v) => v, // date
+  1700: (v) => (v === null ? null : Number(v)), // numeric
+  20: (v) => (v === null ? null : Number(v)), // int8
+};
 
-const SCHEMA = [
-  `CREATE TABLE IF NOT EXISTS habits (
-    id SERIAL PRIMARY KEY, area TEXT NOT NULL, title TEXT NOT NULL,
-    xp INT NOT NULL DEFAULT 10, active BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
-  `CREATE TABLE IF NOT EXISTS quests (
-    id SERIAL PRIMARY KEY, area TEXT NOT NULL, title TEXT NOT NULL,
-    xp INT NOT NULL, done_day DATE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
-  `CREATE TABLE IF NOT EXISTS rewards (
-    id SERIAL PRIMARY KEY, title TEXT NOT NULL, cost INT NOT NULL,
-    active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
-  `CREATE TABLE IF NOT EXISTS logs (
-    id SERIAL PRIMARY KEY, kind TEXT NOT NULL, ref_id INT, area TEXT,
-    xp INT NOT NULL DEFAULT 0, coins INT NOT NULL DEFAULT 0, day DATE NOT NULL,
-    note TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS logs_habit_day ON logs(kind, ref_id, day) WHERE kind = 'habit'`,
-  `CREATE TABLE IF NOT EXISTS checkins (
-    day DATE PRIMARY KEY, mood INT, note TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
-  `CREATE TABLE IF NOT EXISTS metrics (
-    id SERIAL PRIMARY KEY, area TEXT NOT NULL, name TEXT NOT NULL, value NUMERIC NOT NULL,
-    day DATE NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
-];
+let driver;
 
-let ready;
-export function ensureSchema() {
-  if (!ready) {
-    ready = (async () => {
-      for (const s of SCHEMA) await sql.query(s);
-    })().catch((e) => { ready = undefined; throw e; });
+async function getDriver() {
+  if (driver) return driver;
+  const url = process.env.DATABASE_URL;
+  if (!url) throw new Error('DATABASE_URL sozlanmagan');
+
+  if (process.env.DB_DRIVER === 'pg') {
+    // Lokal ishlab chiqish va testlar uchun oddiy Postgres
+    const { default: pg } = await import('pg');
+    for (const [oid, fn] of Object.entries(PARSERS)) pg.types.setTypeParser(Number(oid), fn);
+    const pool = new pg.Pool({ connectionString: url, max: 4 });
+    driver = {
+      query: async (text, params = []) => (await pool.query(text, params)).rows,
+      transaction: async (list) => {
+        const client = await pool.connect();
+        try {
+          await client.query('BEGIN');
+          const out = [];
+          for (const [text, params] of list) out.push((await client.query(text, params || [])).rows);
+          await client.query('COMMIT');
+          return out;
+        } catch (e) {
+          await client.query('ROLLBACK');
+          throw e;
+        } finally {
+          client.release();
+        }
+      },
+      end: () => pool.end(),
+    };
+  } else {
+    const typesConfig = {
+      getTypeParser: (oid, format) => PARSERS[oid] || neonTypes.getTypeParser(oid, format),
+    };
+    const sql = neon(url, { types: typesConfig });
+    driver = {
+      query: (text, params = []) => sql.query(text, params),
+      transaction: (list) => sql.transaction(list.map(([text, params]) => sql.query(text, params || []))),
+      end: async () => {},
+    };
   }
-  return ready;
+  return driver;
+}
+
+/** Bitta so'rov: qatorlar massivini qaytaradi. */
+export async function query(text, params) {
+  return (await getDriver()).query(text, params);
+}
+
+/** Bir nechta so'rov bitta tranzaksiyada: [[text, params], ...] -> har biri uchun qatorlar. */
+export async function transaction(list) {
+  return (await getDriver()).transaction(list);
+}
+
+export async function closeDb() {
+  if (driver) await driver.end();
+  driver = undefined;
 }

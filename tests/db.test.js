@@ -1,0 +1,140 @@
+import { TEST_DB, fakeReq, fakeRes } from './helpers.js';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+const skip = !TEST_DB && 'TEST_DATABASE_URL berilmagan';
+const { query, closeDb } = await import('../api/_lib/db.js');
+const { ensureSchema, MIGRATIONS } = await import('../api/_lib/migrations.js');
+const { importLegacy, legacyStatus } = await import('../api/_routes/legacy.js');
+const { signSession, SESSION_COOKIE } = await import('../api/_lib/auth.js');
+const handler = (await import('../api/index.js')).default;
+
+// Eski "Hayot o'yini" sxemasi (o'sha paytdagi db.js'dan)
+const OLD_SCHEMA = [
+  `CREATE TABLE habits (id SERIAL PRIMARY KEY, area TEXT NOT NULL, title TEXT NOT NULL, xp INT NOT NULL DEFAULT 10, active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+  `CREATE TABLE quests (id SERIAL PRIMARY KEY, area TEXT NOT NULL, title TEXT NOT NULL, xp INT NOT NULL, done_day DATE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+  `CREATE TABLE rewards (id SERIAL PRIMARY KEY, title TEXT NOT NULL, cost INT NOT NULL, active BOOLEAN NOT NULL DEFAULT TRUE, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+  `CREATE TABLE logs (id SERIAL PRIMARY KEY, kind TEXT NOT NULL, ref_id INT, area TEXT, xp INT NOT NULL DEFAULT 0, coins INT NOT NULL DEFAULT 0, day DATE NOT NULL, note TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+  `CREATE TABLE checkins (day DATE PRIMARY KEY, mood INT, note TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+  `CREATE TABLE metrics (id SERIAL PRIMARY KEY, area TEXT NOT NULL, name TEXT NOT NULL, value NUMERIC NOT NULL, day DATE NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT NOW())`,
+];
+
+const cookie = () => ({ cookie: `${SESSION_COOKIE}=${encodeURIComponent(signSession(Date.now() + 60000))}` });
+async function call(path, opts) {
+  const res = fakeRes();
+  await handler(fakeReq(path, opts), res);
+  return res;
+}
+
+test('DB', { skip }, async (t) => {
+  await query('DROP SCHEMA IF EXISTS lifeos CASCADE');
+  for (const tbl of ['habits', 'quests', 'rewards', 'logs', 'checkins', 'metrics']) await query(`DROP TABLE IF EXISTS public.${tbl} CASCADE`);
+
+  await t.test('migratsiya: toza bazada va qayta ishga tushirilganda', async () => {
+    await ensureSchema();
+    const { MIGRATIONS: again } = await import('../api/_lib/migrations.js?again');
+    // Takroriy qo'llash (boshqa server nusxasi kabi) xato bermasligi kerak
+    const { transaction } = await import('../api/_lib/db.js');
+    await transaction(again[0].statements.map((s) => [s]));
+    const [{ n }] = await query('SELECT COUNT(*)::int AS n FROM lifeos.life_areas');
+    assert.equal(n, 7);
+    const versions = await query('SELECT version FROM lifeos.schema_migrations');
+    assert.deepEqual(versions.map((r) => r.version), MIGRATIONS.map((m) => m.version));
+    const [{ g }] = await query('SELECT COUNT(*)::int AS g FROM lifeos.goals');
+    assert.equal(g, 0, 'tasdiqlanmagan maqsadlar yaratilmaydi');
+  });
+
+  await t.test('eski ma\'lumot yo\'q bo\'lsa', async () => {
+    const s = await legacyStatus();
+    assert.equal(s.available, false);
+  });
+
+  await t.test('eski ma\'lumotni ko\'chirish va takrorlamaslik', async () => {
+    for (const s of OLD_SCHEMA) await query(s);
+    await query(`INSERT INTO habits (area, title, xp, active) VALUES ('sport','Mashq',20,true), ('oqish','Kitob',10,false)`);
+    await query(`INSERT INTO logs (kind, ref_id, area, xp, coins, day) VALUES ('habit',1,'sport',20,20,'2026-12-18'), ('habit',1,'sport',20,20,'2026-12-19'), ('habit',2,'oqish',10,10,'2026-12-19'), ('quest',1,'ish',50,50,'2026-12-19'), ('reward',1,NULL,0,-30,'2026-12-19')`);
+    await query(`INSERT INTO quests (area, title, xp, done_day) VALUES ('ish','Mijozga taklif',50,'2026-12-19'), ('moliya','Budjet tuzish',25,NULL)`);
+    await query(`INSERT INTO checkins (day, mood, note) VALUES ('2026-12-19', 4, 'Yaxshi kun')`);
+    await query(`INSERT INTO metrics (area, name, value, day) VALUES ('sport','Vazn',70,'2026-12-01'), ('sport','Vazn',70.5,'2026-12-15'), ('moliya','Daromad',1000,'2026-12-01')`);
+
+    const before = await legacyStatus();
+    assert.deepEqual(before.counts, { habits: 2, habit_logs: 3, metric_values: 3, checkins: 1, quests: 2 });
+
+    const after = await importLegacy();
+    assert.ok(after.imported_at);
+    const counts = async () => (await query(`SELECT
+      (SELECT COUNT(*)::int FROM lifeos.habits) AS habits,
+      (SELECT COUNT(*)::int FROM lifeos.habits WHERE archived_at IS NOT NULL) AS archived,
+      (SELECT COUNT(*)::int FROM lifeos.habit_logs) AS logs,
+      (SELECT COUNT(*)::int FROM lifeos.metrics) AS metrics,
+      (SELECT COUNT(*)::int FROM lifeos.metric_values) AS vals,
+      (SELECT COUNT(*)::int FROM lifeos.reviews) AS reviews,
+      (SELECT COUNT(*)::int FROM lifeos.tasks WHERE status = 'done') AS done,
+      (SELECT COUNT(*)::int FROM lifeos.tasks WHERE status = 'inbox') AS inbox`))[0];
+    const first = await counts();
+    assert.deepEqual(first, { habits: 2, archived: 1, logs: 3, metrics: 2, vals: 3, reviews: 1, done: 1, inbox: 1 });
+
+    const [h] = await query(`SELECT a.key FROM lifeos.habits h JOIN lifeos.life_areas a ON a.id = h.area_id WHERE h.name = 'Mashq'`);
+    assert.equal(h.key, 'health');
+    const [m] = await query(`SELECT unit FROM lifeos.metrics WHERE name = 'Vazn'`);
+    assert.equal(m.unit, null, "birlik taxmin qilinmaydi");
+    const [r] = await query(`SELECT mood, answers, summary FROM lifeos.reviews`);
+    assert.equal(r.mood, null);
+    assert.equal(r.answers.legacy_mood_1_5, 4);
+    assert.equal(r.summary, 'Yaxshi kun');
+    const [v] = await query(`SELECT value, measured_on FROM lifeos.metric_values ORDER BY measured_on DESC, value DESC LIMIT 1`);
+    assert.deepEqual(v, { value: 70.5, measured_on: '2026-12-15' });
+
+    await importLegacy();
+    assert.deepEqual(await counts(), first, 'qayta ko\'chirish takror yaratmaydi');
+    const [{ n }] = await query('SELECT COUNT(*)::int AS n FROM public.habits');
+    assert.equal(n, 2, 'eski jadval o\'zgarmaydi');
+  });
+
+  await t.test('API: kirishsiz 401, cookie bilan ishlaydi', async () => {
+    assert.equal((await call('areas')).statusCode, 401);
+    const s = await call('session');
+    assert.equal(s.statusCode, 401);
+    assert.equal(s.body.browserLogin, true);
+    const res = await call('areas', { headers: cookie() });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.areas.length, 7);
+    assert.equal(res.body.areas.find((a) => a.key === 'health').habits, 1);
+    assert.equal(res.body.areas.find((a) => a.key === 'learning').habits, 0, 'arxivlangan odat sanalmaydi');
+    assert.equal((await call('nimadir', { headers: cookie() })).statusCode, 404);
+  });
+
+  await t.test('API: login, noto\'g\'ri parol va cheklov', async () => {
+    const bad = await call('session', { method: 'POST', body: { password: 'xato' } });
+    assert.equal(bad.statusCode, 401);
+    const ok = await call('session', { method: 'POST', body: { password: 'correct horse battery' } });
+    assert.equal(ok.statusCode, 200);
+    assert.match(ok.headers['set-cookie'], /lifeos_session=\d+\.[0-9a-f]+; Path=\/; HttpOnly; Secure; SameSite=Lax/);
+    await query("INSERT INTO lifeos.login_attempts (ok) SELECT false FROM generate_series(1, 10)");
+    const locked = await call('session', { method: 'POST', body: { password: 'correct horse battery' } });
+    assert.equal(locked.statusCode, 429);
+    await query('DELETE FROM lifeos.login_attempts');
+  });
+
+  await t.test('API: eksport JSON va CSV', async () => {
+    const json = await call('export', { headers: cookie(), query: { format: 'json' } });
+    assert.equal(json.statusCode, 200);
+    const data = JSON.parse(json.body);
+    assert.equal(data.tables.life_areas.length, 7);
+    assert.equal(data.tables.habit_logs.length, 3);
+    assert.ok(!('login_attempts' in data.tables));
+    const csv = await call('export', { headers: cookie(), query: { format: 'csv', table: 'habits' } });
+    assert.match(csv.body.split('\r\n')[0], /^\uFEFFid,area_id,name,/);
+    const evil = await call('export', { headers: cookie(), query: { format: 'csv', table: 'login_attempts' } });
+    assert.equal(evil.statusCode, 400);
+  });
+
+  await t.test('Cron: eslatmalar yoqilmaguncha hech narsa yubormaydi', async () => {
+    assert.equal((await call('cron', { query: { job: 'morning' } })).statusCode, 401);
+    const res = await call('cron', { query: { job: 'morning' }, headers: { authorization: 'Bearer cronsecret123' } });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.body.skipped, 'reminders_disabled');
+  });
+
+  await closeDb();
+});

@@ -1,30 +1,36 @@
-# Hayot o'yini
+# Life OS
 
-Shaxsiy gamifikatsiya platformasi. Telegram Mini App + Vercel (frontend, API, cron) + Neon (Postgres).
+Shaxsiy hayotni boshqarish tizimi: Direction → Planning → Execution → Review.
+Bitta foydalanuvchi uchun. XP, level, tanga va virtual mukofotlar yo'q.
+
+Stack: React + Vite (Telegram Mini App va oddiy brauzer), Vercel serverless (bitta API router), Neon Postgres.
 
 ## Tuzilma
-- `src/` — Mini App (React + Vite): Bugun, Sohalar, Mukofot, Statistika
-- `api/state.js` — butun holatni qaytaradi
-- `api/action.js` — barcha o'zgarishlar (odat, kvest, mukofot, check-in, metrika)
-- `api/bot.js` — Telegram webhook (/start, /stats) va bir martalik sozlash
-- `api/cron.js` — ertalabki (08:00), kechki (21:00) xabar va yakshanbalik hisobot (20:00, Toshkent vaqti)
-- Jadvallar birinchi so'rovda avtomatik yaratiladi.
+- `api/index.js` — yagona serverless funksiya; `vercel.json` barcha `/api/*` so'rovlarini shu yerga yo'naltiradi.
+- `api/_routes/` — modullar: `session`, `areas`, `settings`, `export`, `legacy`, `bot`, `cron`.
+- `api/_lib/migrations.js` — versiyalangan migratsiyalar. Barcha jadvallar alohida `lifeos` sxemasida, eski "Hayot o'yini" jadvallari (`public.*`) tegilmaydi.
+- `src/` — ilova: Bugun, Vazifalar, Maqsadlar, Yo'nalishlar, Tahlil, Sozlamalar.
 
-## O'yin qoidalari
-- Soha leveli chegaralari: 0, 100, 300, 600, 1000 ... XP (`50·L·(L−1)`). Umumiy level shu formulaning 3 baravari.
-- Odat: 5–30 XP. Kvest: Oson 10, O'rta 25, Qiyin 50, Epik 100 XP. Check-in: +15 XP (Fikrlash).
-- 1 XP = 1 tanga. Tangalar mukofotlar do'konida sarflanadi.
-- Streak: haftasiga bitta o'tkazib yuborilgan kun avtomatik "muzlatiladi".
+## Ma'lumotlar xavfsizligi
+- Metrika qiymatlari faqat qo'shiladi; obyektlar o'chirilmaydi, arxivlanadi.
+- Sozlamalar → Eksport: barcha ma'lumot JSON'da (Telegram ichida fayl chatga yuboriladi), har jadval CSV'da (brauzerda).
+- Sozlamalar → Eski ma'lumotlar: odatlar, ularning tarixi, metrikalar, kayfiyat yozuvlari va kvestlar (vazifa sifatida) ko'chiriladi. XP, tanga, mukofotlar ko'chirilmaydi. Qayta bosish takror yaratmaydi.
 
-## Ishga tushirish
-1. **Bot:** Telegram'da @BotFather → `/newbot` → tokenni saqlang (hech kimga yubormang).
-2. **Telegram ID:** @userinfobot ga yozing, ID'ingizni oling.
-3. **Vercel:** GitHub repo'ni Import qiling (Framework: Vite).
-4. **Neon:** Vercel → Storage → Neon → Create va loyihaga ulang (`DATABASE_URL` o'zi qo'shiladi).
-5. **Environment Variables** (Vercel → Settings):
-   - `BOT_TOKEN` — BotFather tokeni
-   - `OWNER_ID` — Telegram ID'ingiz
-   - `CRON_SECRET` — tasodifiy uzun satr, faqat harf/raqam (masalan, 40 belgi)
-6. Redeploy qiling, keyin brauzerda bir marta oching:
-   `https://<loyiha>.vercel.app/api/bot?setup=<CRON_SECRET>` — webhook va menyu tugmasi sozlanadi.
-7. Botga `/start` yozing va "O'yin" tugmasini bosing.
+## Environment variables (Vercel → Settings)
+- `BOT_TOKEN`, `OWNER_ID`, `CRON_SECRET` — avvalgidek.
+- `APP_PASSWORD` — kompyuter brauzeridan kirish paroli, kamida 12 belgi. Bo'sh bo'lsa, faqat Telegram orqali kiriladi. Parolni almashtirish barcha brauzer sessiyalarini bekor qiladi.
+- `DATABASE_URL` — Neon integratsiyasi qo'shadi.
+
+Telegram webhook va menyu tugmasini yangilash (bir marta): `https://<loyiha>.vercel.app/api/bot?setup=<CRON_SECRET>`.
+
+Eslatmalar (08:00, 21:00, yakshanba 20:00 Toshkent) kunlik reja va review tayyor bo'lgach yoqiladi; hozircha cron hech narsa yubormaydi.
+
+## Lokal ishlab chiqish va testlar
+```bash
+npm install
+# API (lokal Postgres bilan) va frontend
+DB_DRIVER=pg DATABASE_URL=postgres://... APP_PASSWORD='uzun parol 12+' npm run dev:api
+npm run dev
+# Testlar (bazasiz testlar doim ishlaydi; DB testlari uchun bo'sh test bazasi kerak)
+TEST_DATABASE_URL=postgres://... npm test
+```
