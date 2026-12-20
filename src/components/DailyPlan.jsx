@@ -20,6 +20,8 @@ export default function DailyPlan({ day, isToday, areas }) {
   const [open, setOpen] = useState(null);
   const [editIntention, setEditIntention] = useState(false);
   const [intention, setIntention] = useState('');
+  const [extra, setExtra] = useState({ mit_time: '', obstacle: '', minimum_result: '' });
+  const [showExtra, setShowExtra] = useState(false);
   const [showRest, setShowRest] = useState(true);
   const [interrupt, setInterrupt] = useState(false);
   const timer = useTimer();
@@ -27,6 +29,7 @@ export default function DailyPlan({ day, isToday, areas }) {
   const load = useCallback(() => api(`plan?day=${day}`).then((d) => {
     setData(d);
     setIntention(d.plan?.intention || '');
+    setExtra({ mit_time: d.plan?.mit_time || '', obstacle: d.plan?.obstacle || '', minimum_result: d.plan?.minimum_result || '' });
     setError('');
   }).catch((e) => setError(e.message)), [day]);
   useEffect(() => { load(); }, [load]);
@@ -48,7 +51,7 @@ export default function DailyPlan({ day, isToday, areas }) {
 
   const saveIntention = (e) => {
     e?.preventDefault();
-    run(() => api(`plan?day=${day}`, { method: 'PUT', body: { day, intention } }));
+    run(() => api(`plan?day=${day}`, { method: 'PUT', body: { day, intention, mit_time: extra.mit_time || null, obstacle: extra.obstacle, minimum_result: extra.minimum_result } }));
     setEditIntention(false);
   };
   const add = (taskId, isMit = false) => { haptic(); return run(() => api('plan/items', { method: 'POST', body: { day, task_id: taskId, is_mit: isMit } })); };
@@ -80,16 +83,39 @@ export default function DailyPlan({ day, isToday, areas }) {
       <section className="card intention-card">
         {!planned || editIntention ? (
           <form onSubmit={saveIntention} className="intention-form">
-            <label className="field"><span>{isToday ? 'Bugungi asosiy natija' : 'Ertangi asosiy natija'}</span>
-              <input value={intention} onChange={(e) => setIntention(e.target.value)} maxLength={300} placeholder="Masalan: 3 ta mijozga taklif yuborish" />
+            <label className="field"><span>1. {isToday ? 'Bugungi asosiy natija' : 'Ertangi asosiy natija'}</span>
+              <input value={intention} onChange={(e) => setIntention(e.target.value)} maxLength={300} placeholder="Masalan: 3 ta mijozga taklif yuborish" required />
             </label>
-            <button className="btn">{planned ? 'Saqlash' : 'Rejani boshlash'}</button>
+            <p className="muted small">2. Asosiy ishlar (1–{data.max_mit}) — quyida, ish qatoridagi "⋯" orqali.</p>
+            <button type="button" className="link small" onClick={() => setShowExtra((v) => !v)} aria-expanded={showExtra}>
+              {showExtra ? "Qo'shimcha savollarni yig'ish" : "Qo'shimcha savollar (ixtiyoriy, 3 ta)"}
+            </button>
+            {showExtra && (
+              <>
+                <label className="field"><span>Asosiy ishni qachon qilasiz?</span>
+                  <input type="time" value={extra.mit_time} onChange={(e) => setExtra({ ...extra, mit_time: e.target.value })} />
+                </label>
+                <label className="field"><span>Nima xalaqit berishi mumkin?</span>
+                  <input value={extra.obstacle} onChange={(e) => setExtra({ ...extra, obstacle: e.target.value })} maxLength={300} placeholder="Va unga qanday javob berasiz" />
+                </label>
+                <label className="field"><span>Kun yomon o'tsa ham minimal natija</span>
+                  <input value={extra.minimum_result} onChange={(e) => setExtra({ ...extra, minimum_result: e.target.value })} maxLength={300} placeholder="Masalan: 1 ta taklif yuborish" />
+                </label>
+              </>
+            )}
+            <button className="btn" disabled={!intention.trim()}>{planned ? 'Saqlash' : 'Rejani boshlash'}</button>
           </form>
         ) : (
           <>
             <p className="label">{isToday ? 'Bugungi asosiy natija' : 'Ertangi asosiy natija'}</p>
             <p className="text">{plan.intention || <span className="muted">Yozilmagan</span>}</p>
-            <button className="link" onClick={() => setEditIntention(true)}>Natijani o'zgartirish</button>
+            {(plan.mit_time || plan.obstacle || plan.minimum_result) && (
+              <p className="muted small">
+                {[plan.mit_time && `asosiy ish ${plan.mit_time} da`, plan.obstacle && `xalaqit: ${plan.obstacle}`, plan.minimum_result && `minimum: ${plan.minimum_result}`].filter(Boolean).join(' · ')}
+              </p>
+            )}
+            {mits.length === 0 && <p className="warn small">Reja to'liq emas: kamida bitta asosiy ish tanlang.</p>}
+            <button className="link" onClick={() => setEditIntention(true)}>Rejani o'zgartirish</button>
           </>
         )}
       </section>

@@ -8,6 +8,7 @@ const OUTCOMES = [['done', 'Bajarildi'], ['partly', 'Qisman'], ['not_done', 'Baj
 const SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 /** Tahlil: kunlik va haftalik review. */
+const REASONS = [['time', 'Vaqt yetmadi'], ['distraction', "Chalg'idim"], ['energy', 'Energiya past edi'], ['unclear', 'Vazifa noaniq edi'], ['urgent', 'Shoshilinch ish chiqdi'], ['not_needed', "Kerak bo'lmay qoldi"]];
 const MODES = [['', 'Umumiy', 'Umumiy ko\u2018rinish'], ['daily', 'Kunlik', 'Kechki review'], ['weekly', 'Haftalik', 'Haftalik review']];
 
 export default function Review({ mode = '' }) {
@@ -66,7 +67,7 @@ function DailyReview({ day, onSaved }) {
       energy: d.review?.energy ?? null,
       mood: d.review?.mood ?? null,
       answers: Object.fromEntries(d.questions.map((q) => [q.key, d.review?.answers?.[q.key] || ''])),
-      outcomes: Object.fromEntries(d.items.map((t) => [t.id, { outcome: t.outcome || (t.status === 'done' ? 'done' : ''), reason: t.reason || '' }])),
+      outcomes: Object.fromEntries(d.items.map((t) => [t.id, { outcome: t.outcome || (t.status === 'done' ? 'done' : ''), reason: t.reason || '', reason_code: t.reason_code || '' }])),
     });
   }).catch((e) => setError(e.message)), [day]);
   useEffect(() => { load(); }, [load]);
@@ -86,7 +87,7 @@ function DailyReview({ day, onSaved }) {
         method: 'PUT',
         body: {
           day, energy: f.energy, mood: f.mood, answers: f.answers, complete,
-          outcomes: Object.entries(f.outcomes).map(([id, o]) => ({ task_id: Number(id), outcome: o.outcome || null, reason: o.reason })),
+          outcomes: Object.entries(f.outcomes).map(([id, o]) => ({ task_id: Number(id), outcome: o.outcome || null, reason: o.reason, reason_code: o.outcome && o.outcome !== 'done' ? o.reason_code || null : null })),
         },
       });
       haptic(complete ? 'medium' : 'light');
@@ -111,12 +112,15 @@ function DailyReview({ day, onSaved }) {
           <Stat label="Fokus" value={stats.focus_min ? minutesLabel(stats.focus_min) : '—'} />
           <Stat label="Odatlar" value={stats.habits_due ? `${stats.habits_done}/${stats.habits_due}` : '—'} />
         </div>
+        {stats.interruptions > 0 && <p className="muted small">Bugun {stats.interruptions} marta chalg'ish qayd qilingan.</p>}
+        {plan?.minimum_result && <p className="muted small">Minimal natija: {plan.minimum_result}</p>}
+        <p className="muted small">5 ta savol · taxminan 5 daqiqa</p>
         {review?.completed_at && <p className="muted small">Yakunlangan. O'zgartirib, qayta saqlashingiz mumkin.</p>}
       </section>
 
       <section className="card">
-        <p className="step-label">1-qadam</p>
-        <h2>Reja qanday bajarildi?</h2>
+        <p className="step-label">1–2-savol</p>
+        <h2>Asosiy ishlar bajarildimi? Bajarilmagan bo'lsa, nega?</h2>
         {items.length === 0 ? (
           <p className="muted small">Bu kun uchun reja tuzilmagan. <a href="#/today">Bugun sahifasida</a> rejaga ish qo'shing.</p>
         ) : items.map((t) => {
@@ -131,7 +135,15 @@ function DailyReview({ day, onSaved }) {
                 ))}
               </div>
               {needReason && (
-                <input className="reason" value={o.reason} onChange={(e) => setOutcome(t.id, { reason: e.target.value })} maxLength={500} placeholder="Nima xalaqit berdi?" aria-label="Sabab: nima xalaqit berdi?" />
+                <>
+                  <div className="chips reasons" role="radiogroup" aria-label="Sabab">
+                    {REASONS.map(([k, l]) => (
+                      <button type="button" key={k} role="radio" aria-checked={o.reason_code === k} className={`chip ${o.reason_code === k ? 'on' : ''}`}
+                        onClick={() => setOutcome(t.id, { reason_code: o.reason_code === k ? '' : k })}>{l}</button>
+                    ))}
+                  </div>
+                  <input className="reason" value={o.reason} onChange={(e) => setOutcome(t.id, { reason: e.target.value })} maxLength={500} placeholder="Izoh (ixtiyoriy)" aria-label="Sabab izohi" />
+                </>
               )}
             </div>
           );
@@ -139,19 +151,19 @@ function DailyReview({ day, onSaved }) {
       </section>
 
       <section className="card">
-        <p className="step-label">2-qadam</p>
-        <h2>Holat</h2>
+        <p className="step-label">3-savol</p>
+        <h2>Energiyangiz qanday edi?</h2>
         <Scale label="Energiya" value={f.energy} onChange={(v) => setF({ ...f, energy: v })} />
-        <Scale label="Kayfiyat" value={f.mood} onChange={(v) => setF({ ...f, mood: v })} />
+        <Scale label="Kayfiyat (ixtiyoriy)" value={f.mood} onChange={(v) => setF({ ...f, mood: v })} />
       </section>
 
       <section className="card">
-        <p className="step-label">3-qadam</p>
-        <h2>Xulosa</h2>
+        <p className="step-label">4–5-savol</p>
+        <h2>Xulosa va ertangi kun</h2>
         {questions.map((q) => (
           <label className="field" key={q.key}><span>{q.label}</span>
-            <textarea value={f.answers[q.key]} onChange={(e) => setF({ ...f, answers: { ...f.answers, [q.key]: e.target.value } })} maxLength={4000}
-              placeholder="Nima yaxshi o'tdi, nima o'rgandim, ertaga nimani boshqacha qilaman?" />
+            <textarea value={f.answers[q.key]} onChange={(e) => setF({ ...f, answers: { ...f.answers, [q.key]: e.target.value } })} maxLength={4000} rows={2}
+              placeholder={q.key === 'tomorrow' ? 'Bitta jumla: ertaga nima bo\u2018lsa, kun muvaffaqiyatli?' : 'Bitta-ikkita jumla yetarli'} />
           </label>
         ))}
         {review?.answers?.legacy_mood_1_5 && <p className="muted small">Eski ilovadagi kayfiyat: {review.answers.legacy_mood_1_5}/5</p>}

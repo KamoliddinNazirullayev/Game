@@ -1,7 +1,8 @@
 import { HttpError } from '../_lib/http.js';
 import { query } from '../_lib/db.js';
-import { sendToOwner } from '../_lib/telegram.js';
-import { today } from '../_lib/time.js';
+import { esc } from '../_lib/telegram.js';
+import { deliver, logSkip } from '../_lib/notify.js';
+import { today, addDays } from '../_lib/time.js';
 import { getSettings } from './settings.js';
 import { dayStats } from './reviews.js';
 import { weekStats } from '../_lib/weekly.js';
@@ -18,9 +19,25 @@ async function morning(day) {
      FROM lifeos.tasks WHERE archived_at IS NULL AND status IN ('inbox','planned','in_progress')`,
     [day],
   );
-  const facts = [due && `bugun muddati kelgan: ${due}`, overdue && `muddati o'tgan: ${overdue}`].filter(Boolean);
+  const dueTitles = await query(
+    `SELECT title FROM lifeos.tasks WHERE archived_at IS NULL AND status IN ('inbox','planned','in_progress') AND due_date = $1
+     ORDER BY priority, id LIMIT 3`,
+    [day],
+  );
+  // 7 kun ichidagi muddatlar: fokus maqsadlar va faol loyihalar
+  const soon = await query(
+    `SELECT title, target_date AS d FROM lifeos.goals WHERE archived_at IS NULL AND is_focus AND target_date BETWEEN $1 AND $2
+     UNION ALL
+     SELECT title, target_date AS d FROM lifeos.projects WHERE archived_at IS NULL AND status IN ('planned','active') AND target_date BETWEEN $1 AND $2
+     ORDER BY d LIMIT 3`,
+    [day, addDays(day, 7)],
+  );
+  const lines = [];
+  if (due) lines.push(`Bugun muddati: ${due}${dueTitles.length ? ` (${dueTitles.map((t) => esc(t.title)).join('; ')})` : ''}`);
+  if (overdue) lines.push(`Muddati o'tgan: ${overdue} — har biri uchun qaror kerak`);
+  if (soon.length) lines.push(`Yaqin muddatlar: ${soon.map((x) => `${esc(x.title)} — ${x.d}`).join('; ')}`);
   return [
-    `<b>Ertalabki reja.</b> Bugungi niyat va 1–3 ta asosiy ishni belgilang.${facts.length ? `\nVazifalar: ${facts.join(', ')}.` : ''}`,
+    `<b>Ertalabki reja.</b> Bugungi asosiy natija va 1–3 ta asosiy ishni belgilang.${lines.length ? `\n${lines.join('\n')}` : ''}`,
     'Kunni rejalash',
     '#/today',
   ];
@@ -68,9 +85,16 @@ export default async function cron(req, res) {
   const job = req.query.job;
   if (!Object.hasOwn(JOBS, job)) throw new HttpError(400, "Noma'lum job");
   const settings = await getSettings();
-  if (settings.reminders_enabled !== true) return res.status(200).json({ ok: true, skipped: 'reminders_disabled' });
-  const msg = await JOBS[job](today(settings.timezone));
-  if (!msg) return res.status(200).json({ ok: true, skipped: 'already_done' });
-  await sendToOwner(...msg);
-  res.status(200).json({ ok: true, sent: true });
+  if (settings.reminders_enabled !== true) {
+    await logSkip(job, today(settings.timezone), 'reminders_disabled');
+    return res.status(200).json({ ok: true, skipped: 'reminders_disabled' });
+  }
+  const day = today(settings.timezone);
+  const msg = await JOBS[job](day);
+  if (!msg) {
+    await logSkip(job, day, 'already_done');
+    return res.status(200).json({ ok: true, skipped: 'already_done' });
+  }
+  const r = await deliver(job, day, msg);
+  res.status(200).json({ ok: true, sent: r.ok, ...(r.ok ? {} : { error: r.error }) });
 }

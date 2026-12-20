@@ -11,6 +11,8 @@ import { weekStart } from '../_lib/habits.js';
 // Kechki review (Review). Activity (nima qilindi) va natija (qanday o'tdi) alohida saqlanadi.
 // Snapshot: review yakunlangan paytdagi kun statistikasi, keyin tahlil uchun o'zgarmaydi.
 const OUTCOMES = ['done', 'partly', 'not_done', 'moved'];
+// Bajarilmagan ish sababi: tanlovdan (tahlil uchun), matn ixtiyoriy
+export const REASONS = ['time', 'distraction', 'energy', 'unclear', 'urgent', 'not_needed'];
 
 async function template(type) {
   const [t] = await query('SELECT questions FROM lifeos.review_templates WHERE type = $1', [type]);
@@ -19,7 +21,7 @@ async function template(type) {
 
 async function dayItems(day) {
   return query(
-    `SELECT t.*, i.is_mit, i.outcome, i.reason FROM (${TASK_SELECT}) t
+    `SELECT t.*, i.is_mit, i.outcome, i.reason, i.reason_code FROM (${TASK_SELECT}) t
      JOIN lifeos.daily_plan_items i ON i.task_id = t.id AND i.day = $1
      ORDER BY i.is_mit DESC, i.position, t.id`,
     [day],
@@ -58,8 +60,9 @@ async function getDaily(day) {
      WHERE type = 'daily' AND period_start = $1`,
     [day],
   );
-  const [plan] = await query('SELECT intention, planned_at, status FROM lifeos.daily_plans WHERE day = $1', [day]);
-  return { day, review: review || null, plan: plan || null, questions: await template('daily'), items: await dayItems(day), stats: await dayStats(day) };
+  const [plan] = await query('SELECT intention, planned_at, status, minimum_result FROM lifeos.daily_plans WHERE day = $1', [day]);
+  const [{ interruptions }] = await query('SELECT COUNT(*)::int AS interruptions FROM lifeos.interruptions WHERE day = $1', [day]);
+  return { day, review: review || null, plan: plan || null, questions: await template('daily'), items: await dayItems(day), stats: { ...(await dayStats(day)), interruptions } };
 }
 
 function readScale(v) {
@@ -109,7 +112,8 @@ export default async function reviews(req, res, [type, extra]) {
     if (!task) throw new HttpError(400, 'Vazifa bu kun rejasida yo\u2018q');
     const outcome = o.outcome === null || o.outcome === '' ? null : oneOf(o.outcome, OUTCOMES);
     const reason = text(o.reason, { max: 500, required: false });
-    steps.push(['UPDATE lifeos.daily_plan_items SET outcome = $3, reason = $4 WHERE day = $1 AND task_id = $2', [day, taskId, outcome, reason]]);
+    const reasonCode = !o.reason_code || outcome === 'done' ? null : oneOf(o.reason_code, REASONS);
+    steps.push(['UPDATE lifeos.daily_plan_items SET outcome = $3, reason = $4, reason_code = $5 WHERE day = $1 AND task_id = $2', [day, taskId, outcome, reason, reasonCode]]);
     // "Ertaga": ochiq vazifaning muddati keyingi kunga suriladi
     if (outcome === 'moved' && task.status !== 'done' && task.status !== 'cancelled') {
       // Faqat muddat haqiqatan surilsa ko'chirish sanaladi (qoralama qayta saqlansa, takror sanalmaydi)

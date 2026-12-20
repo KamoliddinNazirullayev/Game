@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, inTelegram } from '../api.js';
 import { dateTime } from '../format.js';
+import TelegramStatus from '../components/TelegramStatus.jsx';
 
 const CSV_TABLES = [
   ['goals', 'Maqsadlar'], ['projects', 'Loyihalar'], ['tasks', 'Vazifalar'], ['time_entries', 'Vaqt yozuvlari'],
@@ -97,6 +98,11 @@ export default function Settings({ via, onLogout }) {
       </section>
 
       <section className="card">
+        <h2>Telegram holati</h2>
+        <TelegramStatus />
+      </section>
+
+      <section className="card">
         <h2>Tizim</h2>
         {settings ? (
           <dl className="kv small">
@@ -115,6 +121,7 @@ export default function Settings({ via, onLogout }) {
 
 function PlanSettings({ settings, onSaved }) {
   const [capacity, setCapacity] = useState(String(Math.round((settings.daily_capacity_min || 240) / 6) / 10));
+  const [small, setSmall] = useState(String(Math.round((settings.small_capacity_min ?? 120) / 6) / 10));
   const [msg, setMsg] = useState('');
 
   async function save(body) {
@@ -131,8 +138,10 @@ function PlanSettings({ settings, onSaved }) {
   function saveCapacity(e) {
     e.preventDefault();
     const h = Number(String(capacity).replace(',', '.'));
+    const sm = Number(String(small).replace(',', '.'));
     if (!Number.isFinite(h) || h < 0.5 || h > 16) return setMsg("Sig'im 0.5 dan 16 soatgacha");
-    save({ daily_capacity_min: Math.round(h * 60) });
+    if (!Number.isFinite(sm) || sm < 0 || sm > 8) return setMsg("Kichik ishlar sig'imi 0 dan 8 soatgacha");
+    save({ daily_capacity_min: Math.round(h * 60), small_capacity_min: Math.round(sm * 60) });
   }
 
   return (
@@ -143,12 +152,15 @@ function PlanSettings({ settings, onSaved }) {
       </label>
       <p className="muted small">Reja tuzilgan yoki review yakunlangan bo'lsa, eslatma yuborilmaydi.</p>
       <form className="row cap-form" onSubmit={saveCapacity}>
-        <label className="field grow"><span>Kunlik sig'im, soat</span>
+        <label className="field grow"><span>Asosiy ishlar, soat</span>
           <input inputMode="decimal" value={capacity} onChange={(e) => setCapacity(e.target.value)} />
+        </label>
+        <label className="field grow"><span>Kichik ishlar, soat</span>
+          <input inputMode="decimal" value={small} onChange={(e) => setSmall(e.target.value)} />
         </label>
         <button className="btn sm">Saqlash</button>
       </form>
-      <p className="muted small">Kunlik rejadagi ishlar bahosi shundan oshsa, ogohlantirish chiqadi.</p>
+      <p className="muted small">Rejadagi asosiy yoki kichik ishlar bahosi shundan oshsa, ogohlantirish chiqadi.</p>
       {msg && <p className="muted small">{msg}</p>}
     </div>
   );

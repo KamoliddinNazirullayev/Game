@@ -661,3 +661,6 @@ a.stale { color: var(--danger); }
 .day-status .dot.reviewed { background: #2e9d5b; }
 .cap-line { margin-top: 8px; }
 .mit-chain { margin: 2px 0 6px 34px; }
+.notif-log li { padding: 6px 0; border-top: 1px solid var(--line); gap: 8px; }
+.notif-log li:first-child { border-top: 0; }
+.chips.reasons { margin: 8px 0 6px; }

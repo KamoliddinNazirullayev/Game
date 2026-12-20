@@ -46,7 +46,7 @@ export async function getPlan(day) {
   const settings = await getSettings();
   const tz = settings.timezone;
   const isToday = day === today(tz);
-  const [plan] = await query('SELECT day, intention, planned_at, status FROM lifeos.daily_plans WHERE day = $1', [day]);
+  const [plan] = await query('SELECT day, intention, planned_at, status, mit_time, obstacle, minimum_result FROM lifeos.daily_plans WHERE day = $1', [day]);
   const items = await planItems(day);
   const open = items.filter((t) => t.status !== 'done' && t.status !== 'cancelled');
   // Sig'im: asosiy ishlar (MIT) uchun daily_capacity_min, qolgan kichik ishlar uchun small_capacity_min
@@ -111,11 +111,24 @@ export default async function plan(req, res, [part, idPart]) {
     if (req.method === 'GET') return res.status(200).json(await getPlan(day));
     if (req.method === 'PUT') {
       const intention = text(body.intention, { max: 300, required: false });
+      // Ixtiyoriy savollar: faqat yuborilganlari yangilanadi
+      const opt = {};
+      if ('mit_time' in body) {
+        const v = body.mit_time ? String(body.mit_time) : null;
+        if (v && !/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) throw new HttpError(400, "Vaqt HH:MM ko'rinishida bo'lishi kerak");
+        opt.mit_time = v;
+      }
+      if ('obstacle' in body) opt.obstacle = text(body.obstacle, { max: 300, required: false });
+      if ('minimum_result' in body) opt.minimum_result = text(body.minimum_result, { max: 300, required: false });
       await query(
         `INSERT INTO lifeos.daily_plans (day, intention, planned_at) VALUES ($1, $2, now())
          ON CONFLICT (day) DO UPDATE SET intention = EXCLUDED.intention, planned_at = COALESCE(lifeos.daily_plans.planned_at, now())`,
         [day, intention],
       );
+      const keys = Object.keys(opt);
+      if (keys.length) {
+        await query(`UPDATE lifeos.daily_plans SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')} WHERE day = $1`, [day, ...keys.map((k) => opt[k])]);
+      }
       return res.status(200).json(await getPlan(day));
     }
     throw new HttpError(405, "Usul qo'llab-quvvatlanmaydi");
