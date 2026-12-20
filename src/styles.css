@@ -236,3 +236,28 @@ input, select { width: 100%; }
 .cell:disabled { cursor: default; }
 .legend { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
 .legend .cell { width: 14px; height: 14px; aspect-ratio: auto; display: inline-grid; font-size: 10px; margin-left: 6px; }
+
+/* 5-bosqich: kunlik reja */
+.intention-form { display: flex; gap: 8px; align-items: flex-end; margin-bottom: 8px; }
+.intention-form .field { flex: 1; margin: 0; }
+.intention p { margin: 0 0 8px; font-size: 15px; font-weight: 550; }
+.plan-head { margin-top: 8px; }
+.plan-head h2 { margin: 8px 0 4px; }
+.plan-actions { display: inline-flex; align-items: center; flex: none; }
+.plan-actions .icon-btn { font-size: 13px; padding: 4px; }
+.icon-btn.star { color: color-mix(in srgb, var(--muted) 80%, transparent); }
+.icon-btn.star.on { color: #d97706; }
+.icon-btn:disabled { opacity: .35; cursor: default; }
+.add-plan { margin-top: 12px; }
+.capacity { margin-top: 14px; }
+.capacity .bar { height: 6px; border-radius: 3px; background: var(--line); margin: 6px 0; overflow: hidden; }
+.capacity .bar span { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
+.capacity .bar.over span { background: var(--danger); }
+.warn { color: var(--danger); margin: 4px 0; }
+.pick-head { font-size: 13px; color: var(--muted); font-weight: 600; margin: 16px 0 4px; }
+.pick-row { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); }
+.page-head .seg { flex: none; }
+@media (max-width: 600px) {
+  .intention-form { flex-direction: column; align-items: stretch; }
+  .page-head h1 { font-size: 22px; }
+}

@@ -381,6 +381,64 @@ test('DB', { skip }, async (t) => {
     assert.ok(archived.body.habits.some((x) => x.id === hb.id));
   });
 
+  await t.test('Kunlik reja: niyat, asosiy ishlar, sig\'im', async () => {
+    const h = cookie();
+    const { today: todayFn, addDays } = await import('../api/_lib/time.js');
+    const day = todayFn('Asia/Tashkent');
+    const mk = async (title, extra = {}) => (await call('tasks', { method: 'POST', headers: h, body: { title, ...extra } })).body.task;
+    const a = await mk('Reja A', { estimate_min: 120 });
+    const b = await mk('Reja B', { estimate_min: 200 });
+    const c = await mk('Reja C', { estimate_min: 90, due_date: addDays(day, 5) });
+    const d = await mk('Reja D');
+    const e = await mk('Reja E', { due_date: addDays(day, -2) });
+
+    const empty = await call('plan', { headers: h });
+    assert.equal(empty.statusCode, 200);
+    assert.equal(empty.body.plan, null);
+    assert.ok(empty.body.candidates.some((t) => t.id === e.id), 'muddati o\'tgan vazifa taklif qilinadi');
+    assert.ok(!empty.body.candidates.some((t) => t.id === a.id), 'inbox vazifa avtomatik taklif qilinmaydi');
+
+    const put = await call('plan', { method: 'PUT', headers: h, body: { intention: 'Asosiy: savdo' } });
+    assert.equal(put.body.plan.intention, 'Asosiy: savdo');
+    assert.ok(put.body.plan.planned_at);
+
+    for (const t of [a, b, c]) {
+      const r = await call('plan/items', { method: 'POST', headers: h, body: { task_id: t.id, is_mit: true } });
+      assert.equal(r.statusCode, 201);
+    }
+    const fourth = await call('plan/items', { method: 'POST', headers: h, body: { task_id: d.id, is_mit: true } });
+    assert.equal(fourth.statusCode, 400, '3 tadan ortiq asosiy ish bo\'lmaydi');
+    const added = await call('plan/items', { method: 'POST', headers: h, body: { task_id: d.id } });
+    assert.equal(added.body.items.length, 4);
+    assert.equal(added.body.items.filter((t) => t.is_mit).length, 3);
+
+    const [moved] = await query('SELECT status, due_date FROM lifeos.tasks WHERE id = $1', [c.id]);
+    assert.equal(moved.due_date, day, 'kelgusi vazifa rejaga olinsa bugunga o\'tadi');
+    const [fromInbox] = await query('SELECT status FROM lifeos.tasks WHERE id = $1', [a.id]);
+    assert.equal(fromInbox.status, 'planned');
+
+    assert.equal(added.body.capacity.planned_min, 410);
+    assert.equal(added.body.capacity.over, true, '410 > 360 daqiqa sig\'im');
+    assert.equal(added.body.capacity.unestimated, 1);
+    const cap = await call('settings', { method: 'PATCH', headers: h, body: { daily_capacity_min: 480, timezone: 'UTC' } });
+    assert.equal(cap.body.settings.daily_capacity_min, 480);
+    assert.equal(cap.body.settings.timezone, 'Asia/Tashkent', 'ruxsat etilmagan sozlama o\'zgarmaydi');
+    assert.equal((await call('plan', { headers: h })).body.capacity.over, false);
+
+    const unmit = await call(`plan/items/${b.id}`, { method: 'PATCH', headers: h, body: { is_mit: false } });
+    assert.equal(unmit.body.items.filter((t) => t.is_mit).length, 2);
+    const del = await call(`plan/items/${d.id}`, { method: 'DELETE', headers: h });
+    assert.equal(del.body.items.length, 3);
+    const [still] = await query('SELECT archived_at FROM lifeos.tasks WHERE id = $1', [d.id]);
+    assert.equal(still.archived_at, null, 'rejadan olish vazifani o\'chirmaydi');
+
+    const far = await call('plan', { headers: h, query: { day: addDays(day, 3) } });
+    assert.equal(far.statusCode, 400);
+    const tomorrow = await call('plan', { headers: h, query: { day: addDays(day, 1) } });
+    assert.equal(tomorrow.statusCode, 200);
+    await call('settings', { method: 'PATCH', headers: h, body: { daily_capacity_min: 360 } });
+  });
+
   await t.test('Cron: eslatmalar yoqilmaguncha hech narsa yubormaydi', async () => {
     assert.equal((await call('cron', { query: { job: 'morning' } })).statusCode, 401);
     const res = await call('cron', { query: { job: 'morning' }, headers: { authorization: 'Bearer cronsecret123' } });
