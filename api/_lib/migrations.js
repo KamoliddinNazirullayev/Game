@@ -247,6 +247,14 @@ export const MIGRATIONS = [
       'CREATE INDEX IF NOT EXISTS goals_area_status ON lifeos.goals (area_id, status)',
     ],
   },
+  {
+    version: 4,
+    name: 'reminders_on',
+    statements: [
+      // 6-bosqich: kunlik reja va kechki review tayyor, eslatmalar yoqiladi (Sozlamalarda o'chirish mumkin)
+      `INSERT INTO lifeos.settings (key, value) VALUES ('reminders_enabled', 'true'::jsonb) ON CONFLICT (key) DO NOTHING`,
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;

@@ -10,6 +10,10 @@ export async function getSettings() {
 const EDITABLE = {
   daily_capacity_min: (v) => int(v, 30, 16 * 60),
   max_mit: (v) => int(v, 1, 5),
+  reminders_enabled: (v) => {
+    if (typeof v !== 'boolean') throw new HttpError(400, "Qiymat true yoki false bo'lishi kerak");
+    return v;
+  },
 };
 
 export default async function settings(req, res) {

@@ -53,6 +53,16 @@ export default function Today({ areas = [] }) {
         </section>
       )}
 
+      {which === 'today' && (
+        <section className="card">
+          <div className="row between">
+            <h2>Kechki review</h2>
+            <a className="btn sm ghost" href="#/review">Kunni yakunlash</a>
+          </div>
+          <p className="muted small">Reja natijasi, energiya, kayfiyat va qisqa xulosa. Eslatma soat 21:00 da keladi.</p>
+        </section>
+      )}
+
       {open && (
         <Sheet title={open.name} onClose={() => setOpen(null)}>
           <HabitDetail habit={open} areas={areas} onChanged={load} onClose={() => setOpen(null)} />

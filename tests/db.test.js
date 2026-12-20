@@ -439,11 +439,70 @@ test('DB', { skip }, async (t) => {
     await call('settings', { method: 'PATCH', headers: h, body: { daily_capacity_min: 360 } });
   });
 
-  await t.test('Cron: eslatmalar yoqilmaguncha hech narsa yubormaydi', async () => {
+  await t.test('Kechki review: natijalar, ko\'chirish, snapshot', async () => {
+    const h = cookie();
+    const { today: todayFn, addDays } = await import('../api/_lib/time.js');
+    const day = todayFn('Asia/Tashkent');
+    const plan = (await call('plan', { headers: h })).body;
+    const [a, b, c] = plan.items;
+    const g = await call('reviews/daily', { headers: h });
+    assert.equal(g.statusCode, 200);
+    assert.equal(g.body.review, null);
+    assert.equal(g.body.questions[0].key, 'summary');
+    assert.equal(g.body.stats.planned, 3);
+
+    const bad = await call('reviews/daily', { method: 'PUT', headers: h, body: { energy: 11 } });
+    assert.equal(bad.statusCode, 400);
+    const future = await call('reviews/daily', { method: 'PUT', headers: h, body: { day: addDays(day, 1) } });
+    assert.equal(future.statusCode, 400);
+
+    const draft = await call('reviews/daily', { method: 'PUT', headers: h, body: {
+      energy: 7, mood: 6, answers: { summary: 'Yaxshi kun', hack: 'x' },
+      outcomes: [{ task_id: a.id, outcome: 'done' }, { task_id: b.id, outcome: 'moved', reason: 'Vaqt yetmadi' }, { task_id: c.id, outcome: 'not_done', reason: 'Kutilmagan uchrashuv' }],
+    } });
+    assert.equal(draft.statusCode, 200);
+    assert.equal(draft.body.review.completed_at, null, 'qoralama yakunlanmaydi');
+    assert.deepEqual(draft.body.review.answers, { summary: 'Yaxshi kun' }, 'shablonda yo\'q savol saqlanmaydi');
+    const [ta] = await query('SELECT status FROM lifeos.tasks WHERE id = $1', [a.id]);
+    assert.equal(ta.status, 'done');
+    const [tb] = await query('SELECT due_date FROM lifeos.tasks WHERE id = $1', [b.id]);
+    assert.equal(tb.due_date, addDays(day, 1), '"Ertaga" muddatni suradi');
+    const outside = await call('reviews/daily', { method: 'PUT', headers: h, body: { outcomes: [{ task_id: 999999, outcome: 'done' }] } });
+    assert.equal(outside.statusCode, 400);
+
+    const done = await call('reviews/daily', { method: 'PUT', headers: h, body: { energy: 7, mood: 6, answers: { summary: 'Yaxshi kun' }, complete: true } });
+    assert.ok(done.body.review.completed_at);
+    assert.equal(done.body.review.snapshot.planned, 3);
+    assert.equal(done.body.review.snapshot.done, 1);
+    assert.equal(done.body.plan.status, 'reviewed');
+    const list = await call('reviews?type=daily', { headers: h });
+    assert.ok(list.body.reviews.some((r) => r.period_start === day && r.energy === 7));
+  });
+
+  await t.test('Cron: yoqilgan eslatmalar faktlarga asoslanadi va takrorlanmaydi', async () => {
     assert.equal((await call('cron', { query: { job: 'morning' } })).statusCode, 401);
-    const res = await call('cron', { query: { job: 'morning' }, headers: { authorization: 'Bearer cronsecret123' } });
-    assert.equal(res.statusCode, 200);
-    assert.equal(res.body.skipped, 'reminders_disabled');
+    const auth = { authorization: 'Bearer cronsecret123' };
+    const sent = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async (url, opts) => { sent.push(JSON.parse(opts.body)); return { json: async () => ({ ok: true }) }; };
+    try {
+      // Bugungi reja tuzilgan, review yakunlangan: ikkala eslatma ham kerak emas
+      assert.equal((await call('cron', { query: { job: 'morning' }, headers: auth })).body.skipped, 'already_done');
+      assert.equal((await call('cron', { query: { job: 'evening' }, headers: auth })).body.skipped, 'already_done');
+      assert.equal((await call('cron', { query: { job: 'weekly' }, headers: auth })).body.skipped, 'not_ready');
+      await query("UPDATE lifeos.reviews SET completed_at = NULL WHERE type = 'daily'");
+      const ev = await call('cron', { query: { job: 'evening' }, headers: auth });
+      assert.equal(ev.body.sent, true);
+      assert.match(sent[0].text, /reja 1\/3/);
+      assert.match(sent[0].reply_markup.inline_keyboard[0][0].web_app.url, /#\/review$/);
+
+      const off = await call('settings', { method: 'PATCH', headers: cookie(), body: { reminders_enabled: false } });
+      assert.equal(off.body.settings.reminders_enabled, false);
+      assert.equal((await call('cron', { query: { job: 'evening' }, headers: auth })).body.skipped, 'reminders_disabled');
+      assert.equal(sent.length, 1);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   await closeDb();

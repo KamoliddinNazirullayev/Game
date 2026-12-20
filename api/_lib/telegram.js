@@ -11,12 +11,12 @@ export async function tg(method, payload) {
   return r.json();
 }
 
-export function sendToOwner(text, buttonText = 'Life OS') {
+export function sendToOwner(text, buttonText = 'Life OS', path = '') {
   return tg('sendMessage', {
     chat_id: process.env.OWNER_ID,
     text,
     parse_mode: 'HTML',
-    reply_markup: { inline_keyboard: [[{ text: buttonText, web_app: { url: appUrl() } }]] },
+    reply_markup: { inline_keyboard: [[{ text: buttonText, web_app: { url: appUrl() + path } }]] },
   });
 }
 
