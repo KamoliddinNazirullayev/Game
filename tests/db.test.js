@@ -512,6 +512,26 @@ test('DB', { skip }, async (t) => {
     assert.equal(list.body.reviews[0].summary, '2 ta mijoz');
   });
 
+  await t.test('Analitika: haftalik trend, yo\'nalishlar, maqsadlar', async () => {
+    const h = cookie();
+    const r = await call('analytics', { headers: h });
+    assert.equal(r.statusCode, 200);
+    assert.equal(r.body.weeks.length, 8);
+    const last = r.body.weeks.at(-1);
+    assert.ok(last.tasks_done >= 1);
+    assert.equal(last.focus_min, 65);
+    assert.equal(last.avg_energy, 7);
+    assert.ok(last.plan_rate > 0 && last.plan_rate <= 1);
+    assert.equal(r.body.weeks[0].plan_rate, null, 'reja bo\'lmagan haftada foiz yo\'q');
+    const health = r.body.areas.find((a) => a.key === 'health');
+    assert.equal(typeof health.days_since, 'number');
+    assert.equal(r.body.areas.find((a) => a.key === 'environment').last_activity, null);
+    assert.ok(r.body.goals.every((g) => 'pace' in g));
+    assert.ok(r.body.today_stats);
+    assert.equal((await call('analytics', { headers: h, query: { weeks: 2 } })).statusCode, 400);
+    assert.equal((await call('analytics', { headers: h, query: { weeks: 12 } })).body.weeks.length, 12);
+  });
+
   await t.test('Cron: yoqilgan eslatmalar faktlarga asoslanadi va takrorlanmaydi', async () => {
     assert.equal((await call('cron', { query: { job: 'morning' } })).statusCode, 401);
     const auth = { authorization: 'Bearer cronsecret123' };
@@ -527,7 +547,7 @@ test('DB', { skip }, async (t) => {
       const ev = await call('cron', { query: { job: 'evening' }, headers: auth });
       assert.equal(ev.body.sent, true);
       assert.match(sent[0].text, /reja 1\/3/);
-      assert.match(sent[0].reply_markup.inline_keyboard[0][0].web_app.url, /#\/review$/);
+      assert.match(sent[0].reply_markup.inline_keyboard[0][0].web_app.url, /#\/review\/daily$/);
       const wk = await call('cron', { query: { job: 'weekly' }, headers: auth });
       assert.equal(wk.body.sent, true);
       assert.match(sent[1].text, /e'tiborsiz: [^.]*Muhit/);

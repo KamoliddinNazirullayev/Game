@@ -93,3 +93,15 @@ test('Odatlar: boshlanishdan oldingi loglar haftalik hisobni buzmaydi', async ()
   const s = summarize(h, { '2026-12-18': { status: 'done' }, '2026-12-19': { status: 'done' } }, '2026-12-20');
   assert.deepEqual(s.week, { done: 0, target: 1 });
 });
+
+test('Maqsad sur\'ati: muddat va progress bo\'lmasa holat yo\'q', async () => {
+  const { pace } = await import('../api/_lib/analytics.js');
+  assert.deepEqual(pace({ progress: null, target_date: '2027-12-31' }, '2026-12-20'), { expected: null, pace: null });
+  assert.deepEqual(pace({ progress: 0.5, target_date: null }, '2026-12-20'), { expected: null, pace: null });
+  const g = { progress: 0.2, start_date: '2026-01-01', target_date: '2026-12-31' };
+  assert.equal(pace(g, '2026-12-20').pace, 'behind');
+  assert.equal(pace({ ...g, progress: 0.9 }, '2026-12-20').pace, 'on_track');
+  assert.equal(pace({ ...g, progress: 0.9 }, '2027-01-05').pace, 'overdue');
+  assert.equal(pace({ ...g, progress: 1 }, '2027-01-05').pace, 'done');
+  assert.equal(pace({ progress: 0.1, created_at: new Date('2026-12-01T10:00:00Z'), target_date: '2027-12-01' }, '2026-12-20').pace, 'on_track');
+});

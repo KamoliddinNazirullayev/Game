@@ -11,6 +11,7 @@ import time from './_routes/time.js';
 import habits from './_routes/habits.js';
 import plan from './_routes/plan.js';
 import reviews from './_routes/reviews.js';
+import analyticsRoute from './_routes/analytics.js';
 import settings from './_routes/settings.js';
 import exportRoute from './_routes/export.js';
 import legacy from './_routes/legacy.js';
@@ -32,6 +33,7 @@ const ROUTES = {
   habits: { handler: habits },
   plan: { handler: plan },
   reviews: { handler: reviews },
+  analytics: { handler: analyticsRoute },
   settings: { handler: settings },
   export: { handler: exportRoute },
   legacy: { handler: legacy },

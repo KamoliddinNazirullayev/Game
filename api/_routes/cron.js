@@ -38,7 +38,7 @@ async function evening(day) {
   return [
     `<b>Kun yakuni.</b> Nima bajarildi, nima qoldi va nega? Energiya va kayfiyatni qayd qiling.${facts.length ? `\nBugun: ${facts.join(', ')}.` : ''}`,
     'Kunni yakunlash',
-    '#/review',
+    '#/review/daily',
   ];
 }
 
