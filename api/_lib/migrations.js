@@ -229,6 +229,14 @@ export const MIGRATIONS = [
         .join(', ')} ON CONFLICT (key) DO NOTHING`,
     ],
   },
+  {
+    version: 2,
+    name: 'metric_value_void',
+    statements: [
+      // Noto'g'ri kiritilgan qiymat o'chirilmaydi, "bekor qilingan" deb belgilanadi: tarix saqlanadi.
+      'ALTER TABLE lifeos.metric_values ADD COLUMN IF NOT EXISTS voided_at TIMESTAMPTZ',
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;

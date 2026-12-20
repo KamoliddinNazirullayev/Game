@@ -3,6 +3,7 @@ import { requireAuth } from './_lib/auth.js';
 import { ensureSchema } from './_lib/migrations.js';
 import session from './_routes/session.js';
 import areas from './_routes/areas.js';
+import metrics from './_routes/metrics.js';
 import settings from './_routes/settings.js';
 import exportRoute from './_routes/export.js';
 import legacy from './_routes/legacy.js';
@@ -16,6 +17,7 @@ const ROUTES = {
   bot: { handler: bot, public: true },
   cron: { handler: cron, public: true },
   areas: { handler: areas },
+  metrics: { handler: metrics },
   settings: { handler: settings },
   export: { handler: exportRoute },
   legacy: { handler: legacy },

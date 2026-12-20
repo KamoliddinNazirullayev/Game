@@ -1,0 +1,88 @@
+import { useCallback, useEffect, useState } from 'react';
+import { api } from '../api.js';
+import { IconBack } from '../icons.jsx';
+import Sheet from '../components/Sheet.jsx';
+import MetricForm from '../components/MetricForm.jsx';
+import MetricRow from '../components/MetricRow.jsx';
+
+export default function AreaDetail({ areaKey, areas }) {
+  const [data, setData] = useState(null);
+  const [error, setError] = useState('');
+  const [sheet, setSheet] = useState(null); // 'metric' | 'edit'
+
+  const load = useCallback(() => api(`areas/${areaKey}`).then(setData).catch((e) => setError(e.message)), [areaKey]);
+  useEffect(() => { load(); }, [load]);
+
+  if (error) return <p className="error">{error}</p>;
+  if (!data) return <p className="muted">Yuklanmoqda…</p>;
+  const { area, metrics } = data;
+
+  return (
+    <>
+      <a className="back" href="#/areas"><IconBack /> Yo'nalishlar</a>
+      <header className="page-head">
+        <div className="row between">
+          <h1>{area.name}</h1>
+          <button className="link" onClick={() => setSheet('edit')}>Tahrirlash</button>
+        </div>
+        {area.description && <p className="muted">{area.description}</p>}
+        {!area.audited && <p className="muted small">Bu yo'nalish hali audit qilinmagan. Taxminiy maqsadlar yaratilmaydi.</p>}
+      </header>
+
+      <section className="card">
+        <div className="row between">
+          <h2>Metrikalar</h2>
+          <button className="btn sm" onClick={() => setSheet('metric')}>Metrika qo'shish</button>
+        </div>
+        {metrics.length === 0 ? (
+          <p className="muted small">Hali metrika yo'q. Haqiqiy holatni o'lchaydigan ko'rsatkich qo'shing: masalan, oylik daromad, vazn yoki qoniqish bahosi.</p>
+        ) : (
+          <div className="list">{metrics.map((m) => <MetricRow key={m.id} metric={m} />)}</div>
+        )}
+      </section>
+
+      <section className="card muted-card">
+        <div className="row between"><h2>Maqsadlar</h2><span className="muted small">2-bosqich</span></div>
+        <div className="row between"><h2>Odatlar</h2><span className="muted small">{area.habits ? `${area.habits} ta · ` : ''}4-bosqich</span></div>
+      </section>
+
+      {sheet === 'metric' && (
+        <Sheet title="Yangi metrika" onClose={() => setSheet(null)}>
+          <MetricForm areas={areas} defaultAreaId={area.id} onSaved={(m) => { setSheet(null); window.location.hash = `/metrics/${m.id}`; }} />
+        </Sheet>
+      )}
+      {sheet === 'edit' && (
+        <Sheet title="Yo'nalishni tahrirlash" onClose={() => setSheet(null)}>
+          <AreaForm area={area} onSaved={() => { setSheet(null); load(); }} />
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+function AreaForm({ area, onSaved }) {
+  const [name, setName] = useState(area.name);
+  const [description, setDescription] = useState(area.description || '');
+  const [audited, setAudited] = useState(area.audited);
+  const [error, setError] = useState('');
+
+  async function submit(e) {
+    e.preventDefault();
+    try {
+      await api(`areas/${area.key}`, { method: 'PATCH', body: { name, description, audited } });
+      onSaved();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="form">
+      <label className="field"><span>Nomi</span><input value={name} onChange={(e) => setName(e.target.value)} required maxLength={60} /></label>
+      <label className="field"><span>Tavsif</span><textarea value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} /></label>
+      <label className="check"><input type="checkbox" checked={audited} onChange={(e) => setAudited(e.target.checked)} /> Audit qilingan</label>
+      {error && <p className="error">{error}</p>}
+      <button className="btn wide">Saqlash</button>
+    </form>
+  );
+}

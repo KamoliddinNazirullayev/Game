@@ -129,6 +129,69 @@ test('DB', { skip }, async (t) => {
     assert.equal(evil.statusCode, 400);
   });
 
+  await t.test('Metrikalar: yaratish, qiymat, bekor qilish, arxiv', async () => {
+    const h = cookie();
+    const { body: { area } } = await call('areas/finance', { headers: h });
+    const noUnit = await call('metrics', { method: 'POST', headers: h, body: { area_id: area.id, name: 'Qarz' } });
+    assert.equal(noUnit.statusCode, 400);
+    const created = await call('metrics', { method: 'POST', headers: h, body: { area_id: area.id, name: 'Jami qarz', unit: 'UZS', value_type: 'money', direction: 'down', frequency: 'monthly' } });
+    assert.equal(created.statusCode, 201);
+    const id = created.body.metric.id;
+    assert.equal(created.body.metric.target_value, null, 'maqsad avtomatik qo\'yilmaydi');
+    const dup = await call('metrics', { method: 'POST', headers: h, body: { area_id: area.id, name: 'jami QARZ', unit: 'UZS' } });
+    assert.equal(dup.statusCode, 409);
+
+    await call(`metrics/${id}/values`, { method: 'POST', headers: h, body: { value: 5400000, measured_on: '2026-12-01' } });
+    const second = await call(`metrics/${id}/values`, { method: 'POST', headers: h, body: { value: 5200000, measured_on: '2026-12-15', note: 'TBC to\'lovi' } });
+    assert.equal(second.body.metric.current_value, 5200000);
+    assert.equal(second.body.metric.previous_value, 5400000);
+    assert.deepEqual(second.body.metric.recent, [5400000, 5200000]);
+    const future = await call(`metrics/${id}/values`, { method: 'POST', headers: h, body: { value: 1, measured_on: '2099-01-01' } });
+    assert.equal(future.statusCode, 400);
+    const badDate = await call(`metrics/${id}/values`, { method: 'POST', headers: h, body: { value: 1, measured_on: '2026-02-30' } });
+    assert.equal(badDate.statusCode, 400);
+
+    const detail = await call(`metrics/${id}`, { headers: h });
+    const latest = detail.body.values[0];
+    assert.equal(latest.note, 'TBC to\'lovi');
+    const voided = await call(`metrics/${id}/values/${latest.id}`, { method: 'DELETE', headers: h });
+    assert.equal(voided.body.metric.current_value, 5400000, 'bekor qilingan qiymat joriy hisoblanmaydi');
+    const after = await call(`metrics/${id}`, { headers: h });
+    assert.equal(after.body.values.length, 2, 'tarix o\'chmaydi');
+    assert.ok(after.body.values[0].voided_at);
+
+    const patched = await call(`metrics/${id}`, { method: 'PATCH', headers: h, body: { target_value: 0 } });
+    assert.equal(patched.body.metric.target_value, 0);
+
+    const scale = await call('metrics', { method: 'POST', headers: h, body: { area_id: area.id, name: 'Moliyaviy qoniqish', unit: 'baho', value_type: 'scale' } });
+    const over = await call(`metrics/${scale.body.metric.id}/values`, { method: 'POST', headers: h, body: { value: 11 } });
+    assert.equal(over.statusCode, 400);
+    const ok = await call(`metrics/${scale.body.metric.id}/values`, { method: 'POST', headers: h, body: { value: 3 } });
+    assert.equal(ok.statusCode, 201);
+
+    const areaDetail = await call('areas/finance', { headers: h });
+    assert.deepEqual(areaDetail.body.metrics.map((m) => m.name).sort(), ['Daromad', 'Jami qarz', 'Moliyaviy qoniqish']);
+
+    await call(`metrics/${id}`, { method: 'DELETE', headers: h });
+    const list = await call('metrics', { headers: h });
+    assert.ok(!list.body.metrics.some((m) => m.id === id), 'arxivlangan metrika ro\'yxatda yo\'q');
+    const [{ n }] = await query('SELECT COUNT(*)::int AS n FROM lifeos.metric_values WHERE metric_id = $1', [id]);
+    assert.equal(n, 2, 'arxivlanganda ham qiymatlar saqlanadi');
+  });
+
+  await t.test('Yo\'nalish qo\'shish va tahrirlash', async () => {
+    const h = cookie();
+    const created = await call('areas', { method: 'POST', headers: h, body: { name: 'Din' } });
+    assert.equal(created.statusCode, 201);
+    const key = created.body.area.key;
+    const patched = await call(`areas/${key}`, { method: 'PATCH', headers: h, body: { description: 'Ruhiy rivojlanish' } });
+    assert.equal(patched.body.area.description, 'Ruhiy rivojlanish');
+    const all = await call('areas', { headers: h });
+    assert.equal(all.body.areas.at(-1).name, 'Din');
+    const p = await call('areas/personal', { method: 'PATCH', headers: h, body: { audited: true } });
+    assert.equal(p.body.area.audited, true);
+  });
+
   await t.test('Cron: eslatmalar yoqilmaguncha hech narsa yubormaydi', async () => {
     assert.equal((await call('cron', { query: { job: 'morning' } })).statusCode, 401);
     const res = await call('cron', { query: { job: 'morning' }, headers: { authorization: 'Bearer cronsecret123' } });

@@ -6,6 +6,9 @@ import Today from './screens/Today.jsx';
 import Areas from './screens/Areas.jsx';
 import Settings from './screens/Settings.jsx';
 import Upcoming from './screens/Upcoming.jsx';
+import AreaDetail from './screens/AreaDetail.jsx';
+import MetricDetail from './screens/MetricDetail.jsx';
+import QuickAdd from './components/QuickAdd.jsx';
 
 // Navigatsiya 4 bosqichli siklni takrorlaydi: Execution, Planning, Direction, Review
 const TABS = [
@@ -20,27 +23,42 @@ const SCREENS = {
   today: () => <Today />,
   tasks: () => <Upcoming title="Vazifalar" stage={3} text="Inbox, bugungi va kelgusi vazifalar, loyihalar, filtr va qidiruv." />,
   goals: () => <Upcoming title="Maqsadlar" stage={2} text="Maqsadlar yo'nalishlar bo'yicha, metrikaga bog'langan progress, loyihalar." />,
-  areas: () => <Areas />,
+  areas: (ctx) => (ctx.param ? <AreaDetail key={ctx.param} areaKey={ctx.param} areas={ctx.areas || []} /> : <Areas areas={ctx.areas} reload={ctx.reloadAreas} />),
+  metrics: (ctx) => <MetricDetail key={ctx.param} id={ctx.param} areas={ctx.areas || []} />,
   review: () => <Upcoming title="Tahlil" stage={7} text="Kunlik va haftalik review'lar, metrika dinamikasi, haftalik statistika." />,
   settings: (ctx) => <Settings {...ctx} />,
 };
 
+// Nav'da qaysi bo'lim belgilanadi (ichki sahifalar o'z bo'limiga tegishli)
+const PARENT = { metrics: 'areas' };
+
 function currentRoute() {
-  const key = window.location.hash.replace(/^#\/?/, '').split('/')[0];
-  return SCREENS[key] ? key : 'today';
+  const [key, param] = window.location.hash.replace(/^#\/?/, '').split('/');
+  return SCREENS[key] ? { key, param } : { key: 'today' };
 }
 
 export default function App() {
   const [auth, setAuth] = useState({ state: 'loading' });
   const [route, setRoute] = useState(currentRoute);
+  const [areas, setAreas] = useState(null);
+  const [version, setVersion] = useState(0);
 
   useEffect(() => {
-    const onHash = () => setRoute(currentRoute());
+    const onHash = () => {
+      const r = currentRoute();
+      setRoute(r);
+      if (r.key === 'areas' && !r.param) reloadAreas();
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
   useEffect(() => { checkSession(); }, []);
+  useEffect(() => { if (auth.state === 'in') reloadAreas(); }, [auth.state]);
+
+  function reloadAreas() {
+    return api('areas').then((d) => setAreas(d.areas)).catch(() => {});
+  }
 
   async function checkSession() {
     try {
@@ -61,25 +79,32 @@ export default function App() {
   if (auth.state === 'error') return <div className="center">{auth.error}</div>;
   if (auth.state === 'out') return <Login {...auth} onDone={checkSession} />;
 
+  const active = PARENT[route.key] || route.key;
   return (
     <div className="layout">
       <nav className="nav" aria-label="Asosiy bo'limlar">
         <div className="brand">Life OS</div>
         {TABS.map(({ key, label, Icon }) => (
-          <button key={key} className={route === key ? 'on' : ''} onClick={() => go(key)} aria-current={route === key ? 'page' : undefined}>
+          <button key={key} className={active === key ? 'on' : ''} onClick={() => go(key)} aria-current={active === key ? 'page' : undefined}>
             <Icon /><span>{label}</span>
           </button>
         ))}
-        <button className={`nav-settings ${route === 'settings' ? 'on' : ''}`} onClick={() => go('settings')}>
+        <button className={`nav-settings ${active === 'settings' ? 'on' : ''}`} onClick={() => go('settings')}>
           <IconSettings /><span>Sozlamalar</span>
         </button>
       </nav>
       <main className="main">
-        {route !== 'settings' && (
+        {active !== 'settings' && !route.param && (
           <button className="settings-btn" onClick={() => go('settings')} aria-label="Sozlamalar"><IconSettings /></button>
         )}
-        {SCREENS[route]({ via: auth.via, onLogout: () => setAuth({ state: 'out', browserLogin: true }) })}
+        <div key={version}>
+          {SCREENS[route.key]({
+            param: route.param, areas, reloadAreas, via: auth.via,
+            onLogout: () => setAuth({ state: 'out', browserLogin: true }),
+          })}
+        </div>
       </main>
+      <QuickAdd onChange={() => { setVersion((v) => v + 1); reloadAreas(); }} />
     </div>
   );
 }

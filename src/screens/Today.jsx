@@ -14,7 +14,7 @@ export default function Today() {
       <section className="card">
         <h2>Hozir tayyor</h2>
         <ul className="plain">
-          <li><a href="#/areas">7 ta hayot yo'nalishi</a></li>
+          <li><a href="#/areas">Yo'nalishlar va metrikalar: hozirgi holatni raqamlarda kiriting</a></li>
           <li><a href="#/settings">Ma'lumotlarni eksport qilish</a></li>
           <li><a href="#/settings">Eski "Hayot o'yini" ma'lumotlarini ko'chirish</a></li>
         </ul>
