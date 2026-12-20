@@ -292,6 +292,15 @@ export const MIGRATIONS = [
        EXCEPTION WHEN duplicate_object THEN NULL; END $$`,
     ],
   },
+  {
+    version: 7,
+    name: 'task_postponements',
+    statements: [
+      // v2.0: vazifa necha marta ko'chirilgani. Avtomatik ko'chirish yo'q, faqat foydalanuvchi tanlovi sanaladi.
+      'ALTER TABLE lifeos.tasks ADD COLUMN IF NOT EXISTS postponed_count INT NOT NULL DEFAULT 0',
+      'ALTER TABLE lifeos.tasks ADD COLUMN IF NOT EXISTS last_postponed_at TIMESTAMPTZ',
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;

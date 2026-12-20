@@ -677,5 +677,37 @@ test('DB', { skip }, async (t) => {
     assert.equal((await call('projects', { method: 'POST', headers: h, body: { title: 'Y', goal_id: goal.id, priority: 7 } })).statusCode, 400);
   });
 
+  await t.test('v2.0: kechikkan vazifa avtomatik ko\u2018chmaydi, ko\u2018chirishlar sanaladi', async () => {
+    const h = cookie();
+    const { today: todayFn, addDays } = await import('../api/_lib/time.js');
+    const day = todayFn('Asia/Tashkent');
+    const t1 = (await call('tasks', { method: 'POST', headers: h, body: { title: 'Taklifnoma yuborish', due_date: addDays(day, -3) } })).body.task;
+    assert.equal(t1.postponed_count, 0);
+    const over = await call('tasks', { headers: h, query: { view: 'overdue' } });
+    assert.ok(over.body.tasks.some((x) => x.id === t1.id));
+    const [{ due }] = await query('SELECT due_date AS due FROM lifeos.tasks WHERE id = $1', [t1.id]);
+    assert.equal(due, addDays(day, -3), 'muddati o\u2018tgan vazifa o\u2018z-o\u2018zidan surilmaydi');
+
+    // 1) boshqa kun, 2) inbox, 3) yana boshqa kun: har biri sanaladi
+    let r = await call(`tasks/${t1.id}`, { method: 'PATCH', headers: h, body: { due_date: addDays(day, 1) } });
+    assert.equal(r.body.task.postponed_count, 1);
+    assert.ok(r.body.task.last_postponed_at);
+    r = await call(`tasks/${t1.id}`, { method: 'PATCH', headers: h, body: { due_date: null, status: 'inbox' } });
+    assert.equal(r.body.task.postponed_count, 2);
+    r = await call(`tasks/${t1.id}`, { method: 'PATCH', headers: h, body: { due_date: day } });
+    assert.equal(r.body.task.postponed_count, 2, 'inboxdan rejaga olish ko\u2018chirish emas');
+    r = await call(`tasks/${t1.id}`, { method: 'PATCH', headers: h, body: { due_date: addDays(day, -1) } });
+    assert.equal(r.body.task.postponed_count, 2, 'oldinga surish ko\u2018chirish emas');
+    r = await call(`tasks/${t1.id}`, { method: 'PATCH', headers: h, body: { due_date: addDays(day, 2) } });
+    assert.equal(r.body.task.postponed_count, 3);
+    const att = await call('tasks', { headers: h, query: { view: 'attention' } });
+    assert.deepEqual(att.body.tasks.map((x) => x.id), [t1.id]);
+
+    // Bekor qilish ko'chirish emas va e'tibor ro'yxatidan chiqadi
+    r = await call(`tasks/${t1.id}`, { method: 'PATCH', headers: h, body: { status: 'cancelled', due_date: null } });
+    assert.equal(r.body.task.postponed_count, 3);
+    assert.equal((await call('tasks', { headers: h, query: { view: 'attention' } })).body.tasks.length, 0);
+  });
+
   await closeDb();
 });

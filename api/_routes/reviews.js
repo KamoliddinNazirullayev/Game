@@ -112,7 +112,11 @@ export default async function reviews(req, res, [type, extra]) {
     steps.push(['UPDATE lifeos.daily_plan_items SET outcome = $3, reason = $4 WHERE day = $1 AND task_id = $2', [day, taskId, outcome, reason]]);
     // "Ertaga": ochiq vazifaning muddati keyingi kunga suriladi
     if (outcome === 'moved' && task.status !== 'done' && task.status !== 'cancelled') {
-      steps.push(['UPDATE lifeos.tasks SET due_date = $2, updated_at = now() WHERE id = $1', [taskId, addDays(day, 1)]]);
+      // Faqat muddat haqiqatan surilsa ko'chirish sanaladi (qoralama qayta saqlansa, takror sanalmaydi)
+      steps.push([`UPDATE lifeos.tasks SET due_date = $2,
+          postponed_count = postponed_count + CASE WHEN due_date IS NOT NULL AND due_date < $2 THEN 1 ELSE 0 END,
+          last_postponed_at = CASE WHEN due_date IS NOT NULL AND due_date < $2 THEN now() ELSE last_postponed_at END,
+          updated_at = now() WHERE id = $1`, [taskId, addDays(day, 1)]]);
     }
     // "Bajarildi": vazifa ham yopiladi, aks holda ertaga yana ochiq bo'lib chiqadi
     if (outcome === 'done' && task.status !== 'done') {
