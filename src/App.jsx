@@ -87,24 +87,28 @@ export default function App() {
   if (auth.state === 'out') return <Login {...auth} onDone={checkSession} />;
 
   const active = PARENT[route.key] || route.key;
+  const tabIndex = TABS.findIndex((t) => t.key === active);
   return (
     <div className="layout">
       <nav className="nav" aria-label="Asosiy bo'limlar">
-        <div className="brand">Life OS</div>
-        {TABS.map(({ key, label, Icon }) => (
-          <button key={key} className={active === key ? 'on' : ''} onClick={() => go(key)} aria-current={active === key ? 'page' : undefined}>
-            <Icon /><span>{label}</span>
+        <div className="nav-bar" style={{ '--i': Math.max(0, tabIndex) }}>
+          <span className={`nav-pill ${tabIndex < 0 ? 'hidden' : ''}`} aria-hidden="true" />
+          <div className="brand">Life OS</div>
+          {TABS.map(({ key, label, Icon }) => (
+            <button key={key} className={active === key ? 'on' : ''} onClick={() => go(key)} aria-current={active === key ? 'page' : undefined}>
+              <Icon /><span>{label}</span>
+            </button>
+          ))}
+          <button className={`nav-settings ${active === 'settings' ? 'on' : ''}`} onClick={() => go('settings')}>
+            <IconSettings /><span>Sozlamalar</span>
           </button>
-        ))}
-        <button className={`nav-settings ${active === 'settings' ? 'on' : ''}`} onClick={() => go('settings')}>
-          <IconSettings /><span>Sozlamalar</span>
-        </button>
+        </div>
       </nav>
       <main className="main">
         {active !== 'settings' && !route.param && (
-          <button className="settings-btn" onClick={() => go('settings')} aria-label="Sozlamalar"><IconSettings /></button>
+          <button className="settings-btn glass" onClick={() => go('settings')} aria-label="Sozlamalar"><IconSettings /></button>
         )}
-        <div key={version}>
+        <div key={`${route.key}/${route.param || ''}/${version}`} className="screen">
           {SCREENS[route.key]({
             param: route.param, areas, reloadAreas, via: auth.via,
             onLogout: () => setAuth({ state: 'out', browserLogin: true }),

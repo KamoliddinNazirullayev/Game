@@ -12,22 +12,23 @@ export default function Areas({ areas, reload }) {
         <p className="muted">Har bir maqsad, vazifa, odat va metrika shu yo'nalishlardan biriga bog'lanadi.</p>
       </header>
       {!areas && <p className="muted">Yuklanmoqda…</p>}
-      <div className="grid">
-        {areas?.map((a) => (
-          <a key={a.id} className="card area" href={`#/areas/${a.key}`}>
-            <div className="row between">
-              <h2>{a.name}</h2>
-              {!a.audited && <span className="tag">Audit qilinmagan</span>}
-            </div>
-            <p className="muted small">{a.description}</p>
-            <dl className="counts">
-              <div><dt>Maqsad</dt><dd>{a.goals}</dd></div>
-              <div><dt>Metrika</dt><dd>{a.metrics}</dd></div>
-              <div><dt>Odat</dt><dd>{a.habits}</dd></div>
-            </dl>
-          </a>
-        ))}
-      </div>
+      {areas && (
+        <div className="card area-list">
+          {areas.map((a) => {
+            const counts = [a.goals && `${a.goals} maqsad`, a.metrics && `${a.metrics} metrika`, a.habits && `${a.habits} odat`].filter(Boolean);
+            return (
+              <a key={a.id} className="area-item" href={`#/areas/${a.key}`}>
+                <div className="grow">
+                  <div style={{ fontWeight: 500 }}>{a.name}</div>
+                  <div className="muted small">{counts.length ? counts.join(' · ') : "Hali bog'langan narsa yo'q"}</div>
+                </div>
+                {!a.audited && <span className="tag">Audit qilinmagan</span>}
+                <span className="chev" aria-hidden="true">›</span>
+              </a>
+            );
+          })}
+        </div>
+      )}
       {areas && <button className="link add-area" onClick={() => setAdding(true)}>+ Yangi yo'nalish</button>}
       {adding && (
         <Sheet title="Yangi yo'nalish" onClose={() => setAdding(false)}>

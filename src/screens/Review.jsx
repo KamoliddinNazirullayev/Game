@@ -104,18 +104,19 @@ function DailyReview({ day, onSaved }) {
   return (
     <>
       <section className="card">
-        {plan?.intention && <p className="quote small">Niyat: {plan.intention}</p>}
+        {plan?.intention && <p className="quote small">Asosiy natija: {plan.intention}</p>}
         <div className="review-stats">
           <Stat label="Reja" value={stats.planned ? `${stats.done}/${stats.planned}` : '—'} />
-          <Stat label="Asosiy ishlar" value={stats.mit ? `${stats.mit_done}/${stats.mit}` : '—'} />
-          <Stat label="Fokus vaqti" value={stats.focus_min ? minutesLabel(stats.focus_min) : '—'} />
+          <Stat label="Asosiy" value={stats.mit ? `${stats.mit_done}/${stats.mit}` : '—'} />
+          <Stat label="Fokus" value={stats.focus_min ? minutesLabel(stats.focus_min) : '—'} />
           <Stat label="Odatlar" value={stats.habits_due ? `${stats.habits_done}/${stats.habits_due}` : '—'} />
         </div>
         {review?.completed_at && <p className="muted small">Yakunlangan. O'zgartirib, qayta saqlashingiz mumkin.</p>}
       </section>
 
       <section className="card">
-        <h2>Reja natijasi</h2>
+        <p className="step-label">1-qadam</p>
+        <h2>Reja qanday bajarildi?</h2>
         {items.length === 0 ? (
           <p className="muted small">Bu kun uchun reja tuzilmagan. <a href="#/today">Bugun sahifasida</a> rejaga ish qo'shing.</p>
         ) : items.map((t) => {
@@ -123,14 +124,14 @@ function DailyReview({ day, onSaved }) {
           const needReason = o.outcome && o.outcome !== 'done';
           return (
             <div className="outcome-row" key={t.id}>
-              <div className="task-title">{t.is_mit && <span className="mit-mark" title="Asosiy ish">★</span>}{t.title}</div>
-              <div className="chips">
+              <div className="task-title">{t.is_mit && <span className="mit-mark">Asosiy</span>}{t.title}</div>
+              <div className="seg outcome" role="radiogroup" aria-label={`${t.title}: natija`}>
                 {OUTCOMES.map(([k, l]) => (
-                  <button type="button" key={k} className={`chip ${o.outcome === k ? 'on' : ''}`} onClick={() => setOutcome(t.id, { outcome: o.outcome === k ? '' : k })}>{l}</button>
+                  <button type="button" key={k} role="radio" aria-checked={o.outcome === k} className={o.outcome === k ? 'on' : ''} onClick={() => setOutcome(t.id, { outcome: o.outcome === k ? '' : k })}>{l}</button>
                 ))}
               </div>
               {needReason && (
-                <input className="reason" value={o.reason} onChange={(e) => setOutcome(t.id, { reason: e.target.value })} maxLength={500} placeholder="Sabab: nima to'sqinlik qildi?" aria-label="Sabab" />
+                <input className="reason" value={o.reason} onChange={(e) => setOutcome(t.id, { reason: e.target.value })} maxLength={500} placeholder="Nima xalaqit berdi?" aria-label="Sabab: nima xalaqit berdi?" />
               )}
             </div>
           );
@@ -138,9 +139,15 @@ function DailyReview({ day, onSaved }) {
       </section>
 
       <section className="card">
+        <p className="step-label">2-qadam</p>
         <h2>Holat</h2>
         <Scale label="Energiya" value={f.energy} onChange={(v) => setF({ ...f, energy: v })} />
         <Scale label="Kayfiyat" value={f.mood} onChange={(v) => setF({ ...f, mood: v })} />
+      </section>
+
+      <section className="card">
+        <p className="step-label">3-qadam</p>
+        <h2>Xulosa</h2>
         {questions.map((q) => (
           <label className="field" key={q.key}><span>{q.label}</span>
             <textarea value={f.answers[q.key]} onChange={(e) => setF({ ...f, answers: { ...f.answers, [q.key]: e.target.value } })} maxLength={4000}
@@ -150,11 +157,11 @@ function DailyReview({ day, onSaved }) {
         {review?.answers?.legacy_mood_1_5 && <p className="muted small">Eski ilovadagi kayfiyat: {review.answers.legacy_mood_1_5}/5</p>}
         {error && <p className="error">{error}</p>}
         {notice && <p className="notice">{notice}</p>}
-        <div className="row actions">
-          <button className="btn" onClick={() => save(true)} disabled={busy}>{review?.completed_at ? 'Qayta yakunlash' : 'Kunni yakunlash'}</button>
-          <button className="btn ghost" onClick={() => save(false)} disabled={busy}>Qoralama saqlash</button>
-        </div>
       </section>
+      <div className="action-bar">
+        <button className="btn ghost" onClick={() => save(false)} disabled={busy}>Qoralama</button>
+        <button className="btn" onClick={() => save(true)} disabled={busy}>{review?.completed_at ? 'Qayta yakunlash' : 'Kunni yakunlash'}</button>
+      </div>
     </>
   );
 }
@@ -165,10 +172,10 @@ function Stat({ label, value }) {
 
 function Scale({ label, value, onChange }) {
   return (
-    <div className="field"><span>{label}{value ? `: ${value}/10` : ''}</span>
+    <div className="field"><span className="row between"><span style={{ color: 'var(--text)', fontSize: 15, fontWeight: 500 }}>{label}</span><span>{value ? `${value} / 10` : 'tanlanmagan'}</span></span>
       <div className="scale" role="radiogroup" aria-label={label}>
         {SCALE.map((n) => (
-          <button type="button" key={n} role="radio" aria-checked={value === n} className={value === n ? 'on' : ''} onClick={() => onChange(value === n ? null : n)}>{n}</button>
+          <button type="button" key={n} role="radio" aria-checked={value === n} className={value === n ? 'on' : value && n < value ? 'below' : ''} onClick={() => onChange(value === n ? null : n)}>{n}</button>
         ))}
       </div>
     </div>

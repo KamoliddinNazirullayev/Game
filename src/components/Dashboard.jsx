@@ -15,6 +15,8 @@ export default function Dashboard() {
   const [data, setData] = useState(null);
   const [weeks, setWeeks] = useState(8);
   const [error, setError] = useState('');
+  const [more, setMore] = useState(false);
+  const [allAreas, setAllAreas] = useState(false);
 
   useEffect(() => { api(`analytics?weeks=${weeks}`).then(setData).catch((e) => setError(e.message)); }, [weeks]);
 
@@ -24,58 +26,49 @@ export default function Dashboard() {
   const w = data.weeks;
   const label = (x) => shortDate(x.week);
 
+  const stale = data.areas.filter((a) => a.days_since === null || a.days_since >= 7);
+  const shared = data.areas.filter((a) => a.share_28d > 0).sort((x, y) => y.share_28d - x.share_28d);
+  const todayParts = [
+    t.mit ? `${t.mit_done}/${t.mit} asosiy ish` : t.planned ? `${t.done}/${t.planned} ish` : null,
+    t.focus_min ? `${minutesLabel(t.focus_min)} fokus` : null,
+    t.habits_due ? `${t.habits_done}/${t.habits_due} odat` : null,
+  ].filter(Boolean);
+
   return (
     <>
-      <a className="card today-card plain-link" href="#/today">
-        <div className="row between"><h2>Bugun</h2><span className="muted small">Bugun sahifasi ›</span></div>
-        <div className="review-stats">
-          <Stat label="Reja" value={t.planned ? `${t.done}/${t.planned}` : '—'} />
-          <Stat label="Asosiy ishlar" value={t.mit ? `${t.mit_done}/${t.mit}` : '—'} />
-          <Stat label="Fokus" value={t.focus_min ? minutesLabel(t.focus_min) : '—'} />
-          <Stat label="Odatlar" value={t.habits_due ? `${t.habits_done}/${t.habits_due}` : '—'} />
-        </div>
+      <a className="today-line plain-link" href="#/today" style={{ display: 'block' }}>
+        <p className="muted small">Bugun ›</p>
+        <p className="big">{todayParts.length ? todayParts.join(' · ') : "Bugun hali reja yo'q"}</p>
       </a>
 
       <div className="row between section-head">
         <h2>Trendlar</h2>
-        <div className="seg">
+        <div className="seg" aria-label="Davr">
           {[8, 12, 26].map((n) => <button key={n} className={weeks === n ? 'on' : ''} onClick={() => setWeeks(n)}>{n} hafta</button>)}
         </div>
       </div>
-      <div className="trend-grid">
+      <div className="trend-grid main">
         <Trend title="Fokus vaqti" items={w} value={(x) => x.focus_min} format={(v) => minutesLabel(v)} label={label} />
-        <Trend title="Bajarilgan vazifalar" items={w} value={(x) => x.tasks_done} format={(v) => String(v)} label={label} />
         <Trend title="Reja bajarilishi" items={w} value={(x) => x.plan_rate} format={pctLabel} label={label} max={1} />
-        <Trend title="Odatlar izchilligi" items={w} value={(x) => x.habit_rate} format={pctLabel} label={label} max={1} />
-        <Trend title="O'rtacha energiya" items={w} value={(x) => x.avg_energy} format={(v) => (v === null ? '—' : String(v))} label={label} max={10} />
-        <Trend title="O'rtacha kayfiyat" items={w} value={(x) => x.avg_mood} format={(v) => (v === null ? '—' : String(v))} label={label} max={10} />
       </div>
-      <p className="muted small">Bo'sh ustun: o'sha haftada ma'lumot yozilmagan. Joriy hafta hali tugamagan.</p>
-
-      <section className="card">
-        <h2>Yo'nalishlar muvozanati</h2>
-        <p className="muted small">Oxirgi faollik (vazifa, vaqt, odat yoki o'lchov) va so'nggi 28 kunlik vaqt ulushi.</p>
-        <div className="list">
-          {data.areas.map((a) => {
-            const stale = a.days_since === null || a.days_since >= 7;
-            return (
-              <div className="area-week" key={a.id}>
-                <div className="row between">
-                  <a className={`plain-link ${stale ? 'stale' : ''}`} href={`#/areas/${a.key}`}>{a.name}</a>
-                  <span className={`small ${stale ? 'warn-text' : 'muted'}`}>
-                    {a.last_activity === null ? 'faollik yo\u2018q' : a.days_since === 0 ? 'bugun' : `${a.days_since} kun oldin`}
-                    {a.minutes_28d ? ` · ${minutesLabel(a.minutes_28d)} (${Math.round(a.share_28d * 100)}%)` : ''}
-                  </span>
-                </div>
-                <div className="bar"><span style={{ width: `${Math.round(a.share_28d * 100)}%` }} /></div>
-              </div>
-            );
-          })}
-        </div>
-      </section>
+      <button className="glass disclosure" onClick={() => setMore((v) => !v)} aria-expanded={more}>
+        <span>{more ? "Kamroq ko'rsatish" : 'Batafsil: vazifalar, odatlar, energiya, kayfiyat'}</span><span className="chev" aria-hidden="true">›</span>
+      </button>
+      {more && (
+        <>
+          <div className="trend-grid">
+            <Trend title="Bajarilgan vazifalar" items={w} value={(x) => x.tasks_done} format={(v) => String(v)} label={label} />
+            <Trend title="Odatlar izchilligi" items={w} value={(x) => x.habit_rate} format={pctLabel} label={label} max={1} />
+            <Trend title="O'rtacha energiya" items={w} value={(x) => x.avg_energy} format={(v) => (v === null ? '—' : String(v))} label={label} max={10} />
+            <Trend title="O'rtacha kayfiyat" items={w} value={(x) => x.avg_mood} format={(v) => (v === null ? '—' : String(v))} label={label} max={10} />
+          </div>
+          <p className="muted small">Bo'sh ustun: o'sha haftada ma'lumot yozilmagan. Joriy hafta hali tugamagan.</p>
+        </>
+      )}
 
       <section className="card">
         <h2>Maqsadlar sur'ati</h2>
+        <p className="muted small">Chiziq: hozirgi progress. Tik belgi: vaqt bo'yicha shu kunga kutilgan joy.</p>
         {data.goals.length === 0 ? <p className="muted small">Faol maqsad yo'q.</p> : (
           <div className="list">
             {data.goals.map((g) => {
@@ -91,21 +84,52 @@ export default function Dashboard() {
                     {g.expected !== null && <span className="expected" style={{ left: `${Math.round(g.expected * 100)}%` }} title="Vaqt bo'yicha kutilgan" />}
                   </div>
                   <div className="muted small">
-                    {g.area_name} · progress {pctLabel(g.progress)}{g.expected !== null ? ` · vaqt bo'yicha kutilgan ${pctLabel(g.expected)}` : ''}{g.target_date ? ` · muddat ${shortDate(g.target_date)}` : ''}
+                    {g.area_name} · {pctLabel(g.progress)} bajarildi{g.expected !== null ? `, kutilgan ${pctLabel(g.expected)}` : ''}{g.target_date ? ` · muddat ${shortDate(g.target_date)}` : ''}
                   </div>
                 </a>
               );
             })}
           </div>
         )}
-        <p className="muted small">Kutilgan ulush: boshlanishdan muddatgacha o'tgan vaqt. Progress undan 10 foiz punktdan ko'p past bo'lsa, "Orqada".</p>
+        <p className="muted small">"Orqada": progress kutilgandan 10 foiz punktdan ko'p past.</p>
+      </section>
+
+      <section className="card">
+        <div className="row between"><h2>Yo'nalishlar</h2><span className="muted small">so'nggi 28 kun</span></div>
+        {shared.length > 0 ? (
+          <>
+            <div className="share-bar" role="img" aria-label={`Vaqt ulushi: ${shared.map((a) => `${a.name} ${Math.round(a.share_28d * 100)}%`).join(', ')}`}>
+              {shared.map((a) => <span key={a.id} style={{ width: `${a.share_28d * 100}%` }} />)}
+            </div>
+            <p className="muted small">{shared.map((a) => `${a.name} ${Math.round(a.share_28d * 100)}%`).join(' · ')}</p>
+          </>
+        ) : <p className="muted small">So'nggi 28 kunda vaqt yozilmagan.</p>}
+        {stale.length > 0 && (
+          <p className="small">7 kundan beri harakat yo'q: <b>{stale.map((a) => a.name).join(', ')}</b>. Hammasi shart emas: 1–2 tasiga e'tibor bering.</p>
+        )}
+        <button className="toggle" onClick={() => setAllAreas((v) => !v)} aria-expanded={allAreas}>{allAreas ? "Ro'yxatni yig'ish" : "Har bir yo'nalish bo'yicha ›"}</button>
+        {allAreas && (
+          <div className="list">
+            {data.areas.map((a) => {
+              const isStale = a.days_since === null || a.days_since >= 7;
+              return (
+                <div className="area-week" key={a.id}>
+                  <div className="row between">
+                    <a className="plain-link" href={`#/areas/${a.key}`}>{a.name}</a>
+                    <span className={`small ${isStale ? 'warn-text' : 'muted'}`}>
+                      {a.last_activity === null ? 'faollik yo\u2018q' : a.days_since === 0 ? 'bugun' : `${a.days_since} kun oldin`}
+                      {a.minutes_28d ? ` · ${minutesLabel(a.minutes_28d)} (${Math.round(a.share_28d * 100)}%)` : ''}
+                    </span>
+                  </div>
+                  <div className="bar"><span style={{ width: `${Math.round(a.share_28d * 100)}%` }} /></div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     </>
   );
-}
-
-function Stat({ label, value }) {
-  return <div><p className="stat">{value}</p><p className="muted small">{label}</p></div>;
 }
 
 /** Haftalik ustunli grafik. null qiymat bo'sh ustun sifatida ko'rsatiladi (nol emas). */
@@ -117,10 +141,8 @@ function Trend({ title, items, value, format, label, max }) {
   const prevAvg = prevVals.length ? prevVals.reduce((s, v) => s + v, 0) / prevVals.length : null;
   return (
     <section className="card trend">
-      <div className="row between">
-        <h3>{title}</h3>
-        <span className="small">{format(last)}</span>
-      </div>
+      <h3>{title}</h3>
+      <p className="value">{format(last)}</p>
       <div className="bars" role="img" aria-label={`${title}: ${items.map((x, i) => `${label(x)} ${format(vals[i])}`).join(', ')}`}>
         {vals.map((v, i) => (
           <span key={items[i].week} className={`b ${v === null ? 'empty' : ''} ${i === vals.length - 1 ? 'cur' : ''}`}
