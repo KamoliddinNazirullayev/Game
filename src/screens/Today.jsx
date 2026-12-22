@@ -33,7 +33,7 @@ export default function Today({ areas = [] }) {
     <section className="habits-block">
       <div className="section-title">
         <h2>Odatlar</h2>
-        {todays.length > 0 && <span className="muted">{done} / {todays.length} · bosib belgilang</span>}
+        <span className="muted">{todays.length > 0 && `${done} / ${todays.length} · `}<a className="plain-link" href="#/habits">Tahrirlash</a></span>
       </div>
       {habits === null ? <p className="muted small">Yuklanmoqda…</p> : todays.length === 0 ? (
         <p className="muted small plan-hint">{habits.length ? "Bugun rejada odat yo'q." : <a href="#/habits">Odat qo'shish ›</a>}</p>

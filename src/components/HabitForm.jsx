@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { api } from '../api.js';
 import { WEEKDAYS } from '../habits/util.js';
+import More from './More.jsx';
 
 const FREQ = [['daily', 'Har kuni'], ['weekdays', 'Hafta kunlari'], ['times_per_week', 'Haftada N marta']];
 
@@ -47,9 +48,6 @@ export default function HabitForm({ areas, habit, defaultAreaId, onSaved }) {
       <label className="field"><span>Odat</span>
         <input value={f.name} onChange={set('name')} required maxLength={120} autoFocus={!habit} placeholder="Masalan: 30 daqiqa yurish" />
       </label>
-      <label className="field"><span>Yo'nalish</span>
-        <select value={f.area_id} onChange={set('area_id')}>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
-      </label>
       <div className="field"><span>Chastota</span>
         <div className="seg full">{FREQ.map(([k, l]) => (
           <button type="button" key={k} className={f.frequency_type === k ? 'on' : ''} onClick={() => setF({ ...f, frequency_type: k })}>{l}</button>
@@ -65,11 +63,16 @@ export default function HabitForm({ areas, habit, defaultAreaId, onSaved }) {
           <select value={f.times_per_week} onChange={set('times_per_week')}>{[1, 2, 3, 4, 5, 6, 7].map((n) => <option key={n} value={n}>{n}</option>)}</select>
         </label>
       )}
+      <More label="miqdor, yo'nalish, izoh" open={Boolean(habit && (habit.target_value != null || habit.notes))}>
+      <label className="field"><span>Yo'nalish</span>
+        <select value={f.area_id} onChange={set('area_id')}>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+      </label>
       <div className="field-row">
         <label className="field"><span>Miqdor (ixtiyoriy)</span><input inputMode="decimal" value={f.target_value} onChange={set('target_value')} placeholder="20" /></label>
         <label className="field"><span>Birlik</span><input value={f.unit} onChange={set('unit')} maxLength={30} placeholder="sahifa" /></label>
       </div>
       <label className="field"><span>Izoh</span><textarea value={f.notes} onChange={set('notes')} maxLength={1000} placeholder="Nega bu odat muhim, qanday bajariladi" /></label>
+      </More>
       {error && <p className="error">{error}</p>}
       <button className="btn wide" disabled={busy}>{habit ? 'Saqlash' : "Odat qo'shish"}</button>
     </form>

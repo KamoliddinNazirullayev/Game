@@ -143,14 +143,14 @@ p { margin: 6px 0; }
   background: var(--glass-strong); box-shadow: var(--shadow-lift);
 }
 .nav-pill {
-  position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / 5); border-radius: 26px;
+  position: absolute; top: 5px; bottom: 5px; left: 5px; width: calc((100% - 10px) / 4); border-radius: 26px;
   background: var(--accent-soft); transform: translateX(calc(var(--i, 0) * 100%));
   transition: transform .45s var(--spring), opacity .2s; pointer-events: none;
 }
 .nav-pill.hidden { opacity: 0; }
 .nav button {
   position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-  background: none; border: 0; border-radius: 26px; color: var(--muted); font-size: 10px; letter-spacing: -0.01em; font-weight: 500; cursor: pointer; padding: 0;
+  background: none; border: 0; border-radius: 26px; color: var(--muted); font-size: 11px; letter-spacing: -0.01em; font-weight: 500; cursor: pointer; padding: 0;
   transition: color .2s;
 }
 .nav button svg { width: 21px; height: 21px; transition: transform .35s var(--spring); }
@@ -710,3 +710,18 @@ a.disclosure { text-decoration: none; }
 .now-start { white-space: nowrap; }
 .hero .row { flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; }
 .hero .row .btn { margin-top: 0; }
+
+/* Minimal: yig'iladigan maydonlar, maqsad kartasi, ishlar guruhlari */
+.more-toggle { align-self: flex-start; text-align: left; }
+.more-body { display: flex; flex-direction: column; gap: 12px; padding-top: 4px; }
+.more-body > .field, .more-body > .field-row { margin: 0; }
+.goal-card { display: flex; flex-direction: column; gap: 10px; padding: 18px; }
+.goal-card-title { margin: 0; font-size: 18px; font-weight: 650; line-height: 1.3; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.goal-card-meta { margin: 0; }
+.group-title { margin: 18px 4px 8px; font-size: 13px; font-weight: 600; letter-spacing: .02em; color: var(--muted); text-transform: uppercase; }
+.group-title .muted { text-transform: none; font-weight: 500; }
+.muted-link { display: block; margin: 16px 4px 8px; color: var(--muted); }
+.weekly-cta { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.weekly-cta p { margin: 0; }
+.danger-text { color: var(--danger); }
+.more-settings { margin-top: 6px; } .more-settings .more-body { gap: 0; padding-top: 10px; }

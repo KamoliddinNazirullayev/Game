@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { api } from '../api.js';
 import Sheet from '../components/Sheet.jsx';
 import AuditNumbers from '../components/AuditNumbers.jsx';
+import { IconBack } from '../icons.jsx';
 
 export default function Areas({ areas, reload }) {
   const [adding, setAdding] = useState(false);
 
   return (
     <>
+      <a className="back" href="#/settings"><IconBack /> Sozlamalar</a>
       <header className="page-head">
         <h1>Yo'nalishlar</h1>
         <p className="muted">Har bir maqsad, vazifa, odat va metrika shu yo'nalishlardan biriga bog'lanadi.</p>
