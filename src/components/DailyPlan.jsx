@@ -218,8 +218,8 @@ function Capacity({ capacity: c, totals, isToday, doneCount, total }) {
         <span className="muted">{total ? `${doneCount}/${total} ish bajarildi` : 'Rejada ish yo\u2018q'}</span>
         {isToday && <span className="muted">Ishlangan {minutesLabel(totals.total)}</span>}
       </div>
-      <Bar label="Asosiy ishlar" used={c.main_min} cap={c.capacity_min} />
-      <Bar label="Kichik ishlar" used={c.small_min} cap={c.small_capacity_min} />
+      <Bar label="Rejadagi asosiy ishlar (baho)" used={c.main_min} cap={c.capacity_min} />
+      <Bar label="Rejadagi kichik ishlar (baho)" used={c.small_min} cap={c.small_capacity_min} />
       {c.over_main && (
         <p className="warn small">Asosiy ishlar sig'imdan {minutesLabel(c.main_min - c.capacity_min)} oshdi. Bitta asosiy ishni ertaga qoldiring yoki kichikroq qadamga bo'ling.</p>
       )}

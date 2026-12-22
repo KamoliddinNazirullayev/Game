@@ -497,7 +497,8 @@ input, select { width: 100%; }
 .intention-card { padding: 18px; }
 .intention-card .label { margin: 0; font-size: 13px; color: var(--muted); font-weight: 500; }
 .intention-card .text { margin: 6px 0 2px; font-size: 21px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; }
-.intention-form { display: flex; gap: 8px; align-items: flex-end; }
+.intention-form { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.intention-form .btn, .intention-form .link { align-self: flex-start; }
 .intention-form .field { flex: 1; margin: 0; }
 .section-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 22px 0 0; }
 .section-title h2 { margin: 0; font-size: 20px; }
@@ -581,13 +582,13 @@ input, select { width: 100%; }
 .section-head { margin: 20px 0 10px; flex-wrap: wrap; }
 .section-head h2 { margin: 0; }
 .trend-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin-bottom: 14px; }
-.trend-grid.main { grid-template-columns: 1fr; }
+.trend-grid.primary { grid-template-columns: 1fr; }
 .trend-grid .card { margin: 0; }
 .trend h3 { font-size: 15px; margin: 0; color: var(--muted); font-weight: 500; }
 .trend .value { font-size: 28px; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin: 6px 0 0; }
-.trend-grid:not(.main) .trend .value { font-size: 20px; }
+.trend-grid:not(.primary) .trend .value { font-size: 20px; }
 .trend .bars { display: flex; align-items: flex-end; gap: 4px; height: 84px; margin: 10px 0 6px; }
-.trend-grid:not(.main) .trend .bars { height: 56px; }
+.trend-grid:not(.primary) .trend .bars { height: 56px; }
 .trend .b { flex: 1; background: var(--accent-soft); border-radius: 6px; min-width: 2px; transition: height .6s var(--ease); }
 .trend .b.cur { background: var(--accent); }
 .trend .b.empty { height: 100%; background: none; border-bottom: 2px dotted var(--line); border-radius: 0; }
