@@ -28,6 +28,7 @@ export default function Dashboard() {
 
   const stale = data.areas.filter((a) => a.days_since === null || a.days_since >= 7);
   const shared = data.areas.filter((a) => a.share_28d > 0).sort((x, y) => y.share_28d - x.share_28d);
+  const unassignedFocus = shared.length ? 0 : w.slice(-4).reduce((sum, x) => sum + (x.focus_min || 0), 0);
   const todayParts = [
     t.mit ? `${t.mit_done}/${t.mit} asosiy ish` : t.planned ? `${t.done}/${t.planned} ish` : null,
     t.focus_min ? `${minutesLabel(t.focus_min)} fokus` : null,
@@ -47,7 +48,7 @@ export default function Dashboard() {
           {[8, 12, 26].map((n) => <button key={n} className={weeks === n ? 'on' : ''} onClick={() => setWeeks(n)}>{n} hafta</button>)}
         </div>
       </div>
-      <div className="trend-grid main">
+      <div className="trend-grid primary">
         <Trend title="Fokus vaqti" items={w} value={(x) => x.focus_min} format={(v) => minutesLabel(v)} label={label} />
         <Trend title="Reja bajarilishi" items={w} value={(x) => x.plan_rate} format={pctLabel} label={label} max={1} />
       </div>
@@ -68,7 +69,7 @@ export default function Dashboard() {
 
       <section className="card">
         <h2>Maqsadlar sur'ati</h2>
-        <p className="muted small">Chiziq: hozirgi progress. Tik belgi: vaqt bo'yicha shu kunga kutilgan joy.</p>
+        {data.goals.length > 0 && <p className="muted small">Chiziq: hozirgi progress. Tik belgi: vaqt bo'yicha shu kunga kutilgan joy.</p>}
         {data.goals.length === 0 ? <p className="muted small">Faol maqsad yo'q.</p> : (
           <div className="list">
             {data.goals.map((g) => {
@@ -91,7 +92,7 @@ export default function Dashboard() {
             })}
           </div>
         )}
-        <p className="muted small">"Orqada": progress kutilgandan 10 foiz punktdan ko'p past.</p>
+        {data.goals.length > 0 && <p className="muted small">"Orqada": progress kutilgandan 10 foiz punktdan ko'p past.</p>}
       </section>
 
       <section className="card">
@@ -103,8 +104,10 @@ export default function Dashboard() {
             </div>
             <p className="muted small">{shared.map((a) => `${a.name} ${Math.round(a.share_28d * 100)}%`).join(' · ')}</p>
           </>
+        ) : unassignedFocus > 0 ? (
+          <p className="muted small">Ishlangan vaqt ({minutesLabel(unassignedFocus)}) hech bir yo'nalishga bog'lanmagan: vazifalarda yo'nalish tanlanmagan.</p>
         ) : <p className="muted small">So'nggi 28 kunda vaqt yozilmagan.</p>}
-        {stale.length > 0 && (
+        {stale.length > 0 && shared.length > 0 && (
           <p className="small">7 kundan beri harakat yo'q: <b>{stale.map((a) => a.name).join(', ')}</b>. Hammasi shart emas: 1–2 tasiga e'tibor bering.</p>
         )}
         <button className="toggle" onClick={() => setAllAreas((v) => !v)} aria-expanded={allAreas}>{allAreas ? "Ro'yxatni yig'ish" : "Har bir yo'nalish bo'yicha ›"}</button>
@@ -138,7 +141,7 @@ function Trend({ title, items, value, format, label, max }) {
   const top = max ?? Math.max(1, ...vals.filter((v) => v !== null));
   const last = vals.at(-1);
   const prevVals = vals.slice(0, -1).filter((v) => v !== null);
-  const prevAvg = prevVals.length ? prevVals.reduce((s, v) => s + v, 0) / prevVals.length : null;
+  const prevAvg = prevVals.some((v) => v > 0) ? prevVals.reduce((s, v) => s + v, 0) / prevVals.length : null;
   return (
     <section className="card trend">
       <h3>{title}</h3>
