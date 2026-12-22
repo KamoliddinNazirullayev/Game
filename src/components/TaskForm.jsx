@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, confirmAction } from '../api.js';
 import { longDate, minutesLabel, localToday } from '../format.js';
+import More from './More.jsx';
 
 const STATUS = { inbox: 'Inbox', planned: 'Rejalashtirilgan', in_progress: 'Bajarilmoqda', done: 'Bajarildi', cancelled: 'Bekor qilindi' };
 const PRIORITIES = [[1, 'Yuqori'], [2, "O'rta"], [3, 'Past']];
@@ -74,49 +75,51 @@ export default function TaskForm({ task, areas, onSaved, onClose }) {
       <form onSubmit={save}>
         <label className="field"><span>Vazifa</span><input value={f.title} onChange={set('title')} required maxLength={200} /></label>
         <div className="field-row">
-          <label className="field"><span>Holat</span>
-            <select value={f.status} onChange={set('status')}>{Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-          </label>
-          <label className="field"><span>Ustuvorlik</span>
-            <select value={f.priority} onChange={set('priority')}>{PRIORITIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-          </label>
-        </div>
-        <div className="field-row">
           <label className="field"><span>Muddat</span><input type="date" value={f.due_date} onChange={set('due_date')} /></label>
-          <label className="field"><span>Taxminiy vaqt, daq</span><input value={f.estimate_min} onChange={set('estimate_min')} inputMode="numeric" placeholder="Ixtiyoriy" /></label>
-        </div>
-        <label className="field"><span>Turi</span>
-          <select value={f.kind} onChange={set('kind')}>
-            <option value="outcome">Natija — maqsad yoki loyihani oldinga suradi</option>
-            <option value="maintenance">Qo'llab-quvvatlash — kundalik, zarur ish</option>
-          </select>
-        </label>
-        <label className="field"><span>Loyiha</span>
-          <select value={f.project_id} onChange={set('project_id')}>
-            <option value="">Loyihasiz</option>
-            {projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
-          </select>
-        </label>
-        <div className="field-row">
           <label className="field"><span>Maqsad</span>
             <select value={f.goal_id} onChange={set('goal_id')}>
               <option value="">Maqsadsiz</option>
               {goals.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
             </select>
           </label>
+        </div>
+        <More label="holat, vaqt, loyiha, yo'nalish, izoh">
+          <div className="field-row">
+            <label className="field"><span>Holat</span>
+              <select value={f.status} onChange={set('status')}>{Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            </label>
+            <label className="field"><span>Ustuvorlik</span>
+              <select value={f.priority} onChange={set('priority')}>{PRIORITIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+            </label>
+          </div>
+          <label className="field"><span>Taxminiy vaqt, daq</span><input value={f.estimate_min} onChange={set('estimate_min')} inputMode="numeric" placeholder="Ixtiyoriy" /></label>
+          <label className="field"><span>Turi</span>
+            <select value={f.kind} onChange={set('kind')}>
+              <option value="outcome">Natija — maqsadni oldinga suradi</option>
+              <option value="maintenance">Qo'llab-quvvatlash — kundalik, zarur ish</option>
+            </select>
+          </label>
+          {projects.length > 0 && (
+            <label className="field"><span>Loyiha</span>
+              <select value={f.project_id} onChange={set('project_id')}>
+                <option value="">Loyihasiz</option>
+                {projects.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+              </select>
+            </label>
+          )}
           <label className="field"><span>Yo'nalish</span>
             <select value={f.area_id} onChange={set('area_id')}>
               <option value="">Tanlanmagan</option>
               {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
           </label>
-        </div>
-        <p className="muted small">Loyiha tanlansa, maqsad va yo'nalish undan olinadi.</p>
-        <label className="field"><span>Izoh</span><textarea value={f.description} onChange={set('description')} maxLength={4000} /></label>
+          <label className="field"><span>Izoh</span><textarea value={f.description} onChange={set('description')} maxLength={4000} /></label>
+        </More>
         {error && <p className="error">{error}</p>}
         <button className="btn wide">Saqlash</button>
       </form>
 
+      <More label={`ishlangan vaqt${total ? ` (${minutesLabel(total)})` : ''}`}>
       <section className="sub-section">
         <div className="row between"><h3>Ishlangan vaqt</h3><span className="muted small">{minutesLabel(total)}</span></div>
         <form className="row" onSubmit={addTime}>
@@ -132,6 +135,8 @@ export default function TaskForm({ task, areas, onSaved, onClose }) {
           ))}
         </ul>
       </section>
+
+      </More>
 
       <div className="row between">
         <button className="link danger small" onClick={archive}>Vazifani arxivlash</button>

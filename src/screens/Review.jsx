@@ -3,26 +3,21 @@ import { api, haptic } from '../api.js';
 import { longDate, localToday, addDaysLocal, minutesLabel, shortDate } from '../format.js';
 import WeeklyReview from '../components/WeeklyReview.jsx';
 import Dashboard from '../components/Dashboard.jsx';
+import { IconBack } from '../icons.jsx';
 
 const SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 
 /** Tahlil: kunlik va haftalik review. */
 const REASONS = [['time', 'Vaqt yetmadi'], ['distraction', "Chalg'idim"], ['energy', 'Energiya past edi'], ['unclear', 'Vazifa noaniq edi'], ['urgent', 'Shoshilinch ish chiqdi'], ['not_needed', "Kerak bo'lmay qoldi"]];
-const MODES = [['', 'Umumiy', 'Umumiy ko\u2018rinish'], ['daily', 'Kunlik', 'Kechki review'], ['weekly', 'Haftalik', 'Haftalik review']];
+const MODES = [['', 'Hafta'], ['daily', 'Kunni yakunlash'], ['weekly', 'Haftalik xulosa']];
 
 export default function Review({ mode = '' }) {
   const m = MODES.find(([k]) => k === mode) || MODES[0];
-  const go = (k) => { window.location.hash = k ? `/review/${k}` : '/review'; };
   return (
     <>
+      {m[0] && <a className="back" href={m[0] === 'daily' ? '#/today' : '#/review'}><IconBack /> {m[0] === 'daily' ? 'Bugun' : 'Hafta'}</a>}
       <header className="page-head">
-        <p className="eyebrow">Tahlil</p>
-        <div className="row between">
-          <h1>{m[2]}</h1>
-          <div className="seg">
-            {MODES.map(([k, l]) => <button key={k} className={m[0] === k ? 'on' : ''} onClick={() => go(k)}>{l}</button>)}
-          </div>
-        </div>
+        <h1>{m[1]}</h1>
       </header>
       {m[0] === 'weekly' ? <WeeklyReview /> : m[0] === 'daily' ? <Daily /> : <Dashboard />}
     </>

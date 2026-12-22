@@ -1,167 +1,99 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
+import { dateWithYear } from '../format.js';
 import Sheet from '../components/Sheet.jsx';
 import GoalForm from '../components/GoalForm.jsx';
-import GoalRow from '../components/GoalRow.jsx';
-import ProjectPanel from '../components/ProjectPanel.jsx';
-import ProjectRow from '../components/ProjectRow.jsx';
+import GoalProgress from '../components/GoalProgress.jsx';
 
-const MAX_FOCUS = 3;
-const FILTERS = [['open', 'Faol'], ['achieved', 'Erishilgan'], ['dropped', 'Voz kechilgan']];
+const MAX = 3;
+const ACTIVE = ['active', 'paused'];
 
+/** Maqsadlar: ko'pi bilan 3 ta faol maqsad. Har birida nom, raqam, muddat va keyingi qadam. */
 export default function Goals({ areas = [] }) {
-  const [filter, setFilter] = useState('open');
-  const [showSug, setShowSug] = useState(null);
   const [goals, setGoals] = useState(null);
-  const [projects, setProjects] = useState([]);
-  const [suggestions, setSuggestions] = useState([]);
-  const [sheet, setSheet] = useState(null); // {type:'goal'|'suggestion'|'project', data}
+  const [next, setNext] = useState({});
+  const [showPast, setShowPast] = useState(false);
+  const [past, setPast] = useState([]);
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
 
-  const load = useCallback(() => {
-    api(`goals?status=${filter}`).then((d) => setGoals(d.goals)).catch((e) => setError(e.message));
-    api('projects?status=open').then((d) => setProjects(d.projects)).catch(() => {});
-    api('goals/suggestions').then((d) => setSuggestions(d.suggestions)).catch(() => {});
-  }, [filter]);
+  const load = useCallback(async () => {
+    try {
+      const d = await api('goals?status=open');
+      const list = d.goals.filter((g) => ACTIVE.includes(g.status));
+      setGoals(list);
+      // Keyingi qadam: maqsadning birinchi ochiq ishi
+      const pairs = await Promise.all(list.map((g) => api(`tasks?view=open&goal_id=${g.id}`).then((t) => [g.id, t.tasks[0] || null]).catch(() => [g.id, null])));
+      setNext(Object.fromEntries(pairs));
+    } catch (e) {
+      setError(e.message);
+    }
+  }, []);
   useEffect(() => { load(); }, [load]);
-
-  async function dismiss(s) {
-    const d = await api(`goals/suggestions/${s.key}`, { method: 'POST' });
-    setSuggestions(d.suggestions);
-  }
-
-  const specSug = suggestions.filter((s) => !s.focus);
-  const focusSug = suggestions.filter((s) => s.focus);
-  const sugOpen = showSug ?? (goals ? goals.length === 0 : false);
-  const list = goals || [];
-  const isOpen = filter === 'open';
-  const focus = isOpen ? list.filter((g) => g.is_focus) : [];
-  const milestones = isOpen ? list.filter((g) => !g.is_focus && g.level === 'milestone') : [];
-  const longTerm = isOpen ? list.filter((g) => !g.is_focus && g.level !== 'milestone') : [];
-  const byArea = areas.map((a) => ({ area: a, goals: list.filter((g) => g.area_id === a.id) })).filter((x) => x.goals.length);
-  const stalled = projects.filter((p) => p.stalled).length;
-  const close = () => setSheet(null);
-  const saved = () => { close(); load(); };
+  useEffect(() => {
+    if (!showPast) return;
+    Promise.all([api('goals?status=achieved'), api('goals?status=dropped')])
+      .then(([a, b]) => setPast([...a.goals, ...b.goals])).catch(() => {});
+  }, [showPast]);
 
   return (
     <>
       <header className="page-head">
         <h1>Maqsadlar</h1>
-        <p className="muted">Uzoq muddatli maqsad → bosqich → 1–3 ta faol fokus. Progress faqat haqiqiy raqamlardan hisoblanadi.</p>
+        <p className="muted">Ko'pi bilan {MAX} ta. Har biri: raqam, muddat va keyingi qadam.</p>
       </header>
-
-      <div className="row between toolbar">
-        <div className="seg" role="tablist">
-          {FILTERS.map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} onClick={() => setFilter(k)} role="tab" aria-selected={filter === k}>{l}</button>)}
-        </div>
-        <button className="btn sm" onClick={() => setSheet({ type: 'goal' })}>Maqsad qo'shish</button>
-      </div>
 
       {error && <p className="error">{error}</p>}
       {!goals && !error && <p className="muted">Yuklanmoqda…</p>}
 
-      {goals && isOpen && (
-        <section className="card">
-          <div className="row between"><h2>Faol fokus</h2><span className="muted small">{focus.length}/{MAX_FOCUS}</span></div>
-          <div className="focus-slots" aria-hidden="true">{Array.from({ length: MAX_FOCUS }, (_, i) => <span key={i} className={i < focus.length ? 'on' : ''} />)}</div>
-          {focus.length === 0 && (
-            <p className="muted small">Hozir fokus tanlanmagan. Fokus — shu chorakda asosiy kuch ketadigan 1–3 ta maqsad. Maqsad fokusga olinishi uchun natija, o'lchov, boshlang'ich va maqsad qiymat, muddat hamda kamida bitta keyingi qadam kerak.</p>
-          )}
-          {focus.length > 0 && <div className="list">{focus.map((g) => <GoalRow key={g.id} goal={g} showArea />)}</div>}
-          {focusSug.length > 0 && (
-            <>
-              <p className="muted small section-note">Audit asosida taklif qilingan fokuslar. Raqamlar yo'q: ularni o'zingiz kiritasiz.</p>
-              <ul className="suggestions">
-                {focusSug.map((s) => (
-                  <li key={s.key}>
-                    <div className="grow">
-                      <div>{s.title}</div>
-                      <div className="muted small">{areas.find((a) => a.key === s.area)?.name} · o'lchov: {s.measure}</div>
-                    </div>
-                    <button className="btn sm" onClick={() => setSheet({ type: 'suggestion', data: s })}>Ko'rib qo'shish</button>
-                    <button className="link small" onClick={() => dismiss(s)}>Kerak emas</button>
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
+      {goals && goals.length === 0 && (
+        <section className="card hero">
+          <p className="hero-title">Hali maqsad yo'q</p>
+          <p className="muted small">Bitta maqsaddan boshlang: nimaga, qachongacha erishmoqchisiz.</p>
+          <button className="btn" onClick={() => setAdding(true)}>Maqsad qo'shish</button>
         </section>
       )}
 
-      {isOpen && milestones.length > 0 && (
-        <section className="card">
-          <h2>Bosqichlar</h2>
-          <p className="muted small section-note">Yillik yoki choraklik natijalar. Fokusdan tashqaridagilar.</p>
-          <div className="list">{milestones.map((g) => <GoalRow key={g.id} goal={g} showArea />)}</div>
-        </section>
-      )}
-      {isOpen && longTerm.length > 0 && (
-        <section className="card">
-          <h2>Uzoq muddatli</h2>
-          <p className="muted small section-note">Yo'nalish beradi, har kuni ishlash shart emas.</p>
-          <div className="list">{longTerm.map((g) => <GoalRow key={g.id} goal={g} showArea />)}</div>
-        </section>
+      {goals?.map((g) => {
+        const t = next[g.id];
+        return (
+          <a key={g.id} className="card goal-card plain-link" href={`#/goals/${g.id}`}>
+            <p className="goal-card-title">{g.title}{g.status === 'paused' && <span className="tag">to'xtatilgan</span>}</p>
+            {g.target_value != null && <GoalProgress goal={g} />}
+            <p className="small goal-card-meta">
+              {t ? <><span className="muted">Keyingi qadam:</span> {t.title}</> : <span className="warn-text">Keyingi qadam yo'q: bitta ish qo'shing</span>}
+            </p>
+            {g.target_date && <p className="muted small goal-card-meta">Muddat {dateWithYear(g.target_date)}</p>}
+          </a>
+        );
+      })}
+
+      {goals && goals.length > 0 && (
+        <>
+          {goals.length >= MAX && <p className="muted small" style={{ margin: '0 4px 8px' }}>{goals.length} ta faol maqsad. Yangisini qo'shishdan oldin bittasini yakunlash yoki to'xtatish tavsiya etiladi.</p>}
+          <button className="link add-link" onClick={() => setAdding(true)}>+ Maqsad qo'shish</button>
+        </>
       )}
 
-      {goals && goals.length === 0 && !isOpen && (
-        <section className="card empty"><p className="muted">Bu ro'yxat bo'sh.</p></section>
-      )}
-      {!isOpen && byArea.map(({ area, goals: items }) => (
-        <section key={area.id} className="card">
-          <h2><a className="plain-link" href={`#/areas/${area.key}`}>{area.name}</a></h2>
-          <div className="list">{items.map((g) => <GoalRow key={g.id} goal={g} />)}</div>
-        </section>
-      ))}
-
-      {specSug.length > 0 && isOpen && (
-        <button className="glass disclosure" onClick={() => setShowSug((v) => !v)} aria-expanded={sugOpen}>
-          <span>Spec'dagi maqsadlar: {specSug.length} ta tasdiqlash kutilmoqda</span><span className="chev" aria-hidden="true">›</span>
-        </button>
-      )}
-      {specSug.length > 0 && isOpen && sugOpen && (
+      <button className="link small muted-link" onClick={() => setShowPast((v) => !v)} aria-expanded={showPast}>
+        {showPast ? 'Yig\u2018ish' : 'Erishilgan va voz kechilgan maqsadlar ›'}
+      </button>
+      {showPast && (
         <section className="card">
-          <p className="muted small">Bular siz Product Spec'da yozgan maqsadlar. Tasdiqlamaguningizcha tizimda maqsad hisoblanmaydi. Qo'shishdan oldin raqam va muddatni tekshiring.</p>
-          <ul className="suggestions">
-            {specSug.map((s) => (
-              <li key={s.key}>
-                <div className="grow">
-                  <div>{s.title}</div>
-                  <div className="muted small">{areas.find((a) => a.key === s.area)?.name}{s.target_date ? ` · ${s.target_date.slice(0, 4)}-yil oxirigacha` : ''}{s.target_value == null ? ' · raqam yo\'q' : ''}</div>
-                </div>
-                <button className="btn sm" onClick={() => setSheet({ type: 'suggestion', data: s })}>Ko'rib qo'shish</button>
-                <button className="link small" onClick={() => dismiss(s)}>Kerak emas</button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      {filter === 'open' && (
-        <section className="card">
-          <div className="row between">
-            <h2>Faol loyihalar</h2>
-            <button className="link small" onClick={() => setSheet({ type: 'project' })}>+ Loyiha</button>
-          </div>
-          {stalled > 0 && <p className="small error">{stalled} ta loyihada keyingi qadam yo'q.</p>}
-          {projects.length === 0 ? <p className="muted small">Loyiha yo'q. Loyiha — maqsadga olib boradigan, boshi va oxiri bor ish.</p> : (
+          {past.length === 0 ? <p className="muted small">Hali yo'q.</p> : (
             <ul className="plain">
-              {projects.map((p) => <ProjectRow key={p.id} project={p} onOpen={(x) => setSheet({ type: 'project', data: x })} />)}
+              {past.map((g) => (
+                <li key={g.id} className="row between">
+                  <a className="plain-link" href={`#/goals/${g.id}`}>{g.title}</a>
+                  <span className="muted small">{g.status === 'achieved' ? 'erishildi' : 'voz kechildi'}</span>
+                </li>
+              ))}
             </ul>
           )}
         </section>
       )}
 
-      {sheet?.type === 'goal' && <Sheet title="Yangi maqsad" onClose={close}><GoalForm areas={areas} onSaved={saved} /></Sheet>}
-      {sheet?.type === 'suggestion' && (
-        <Sheet title="Maqsadni tasdiqlash" onClose={close}>
-          <GoalForm areas={areas} initial={sheet.data} onSaved={saved} submitLabel="Tasdiqlash va qo'shish" />
-        </Sheet>
-      )}
-      {sheet?.type === 'project' && (
-        <Sheet title={sheet.data ? 'Loyiha' : 'Yangi loyiha'} onClose={close}>
-          <ProjectPanel areas={areas} goals={goals || []} project={sheet.data} onSaved={saved} onChanged={load} />
-        </Sheet>
-      )}
+      {adding && <Sheet title="Yangi maqsad" onClose={() => setAdding(false)}><GoalForm areas={areas} onSaved={() => { setAdding(false); load(); }} /></Sheet>}
     </>
   );
 }

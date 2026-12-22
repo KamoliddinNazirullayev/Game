@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api.js';
+import More from './More.jsx';
 
 const PRIORITIES = [[1, 'Yuqori'], [2, "O'rta"], [3, 'Past']];
 export const LEVELS = { long_term: 'Uzoq muddatli', milestone: 'Bosqich (yillik/choraklik)' };
@@ -74,58 +75,48 @@ export default function GoalForm({ areas, goal, initial = {}, defaultAreaId, def
 
   return (
     <form onSubmit={submit} className="form">
-      {initial.source && <p className="quote small">Spec'da: "{initial.source}"</p>}
       <label className="field"><span>Maqsad</span>
-        <input value={f.title} onChange={set('title')} required maxLength={160} autoFocus={!initial.key} />
+        <input value={f.title} onChange={set('title')} required maxLength={160} autoFocus={!initial.key} placeholder="Masalan: Synonym uchun 15 ta mijoz" />
       </label>
       <div className="field-row">
-        <label className="field"><span>Yo'nalish</span>
-          <select value={f.area_id} onChange={set('area_id')}>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
-        </label>
-        <label className="field"><span>Ustuvorlik</span>
-          <select value={f.priority} onChange={set('priority')}>{PRIORITIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        </label>
+        <label className="field"><span>Maqsad raqami</span><input value={f.target_value} onChange={set('target_value')} inputMode="decimal" placeholder="15" /></label>
+        {!f.metric_id && <label className="field"><span>Birlik</span><input value={f.unit} onChange={set('unit')} maxLength={20} placeholder="mijoz, USD" /></label>}
       </div>
-      <label className="field"><span>Ota-maqsad (ixtiyoriy)</span>
-        <select value={f.parent_id} onChange={set('parent_id')}>
-          <option value="">Yo'q — mustaqil maqsad</option>
-          {parents.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
-        </select>
-      </label>
-      {!f.parent_id && (
-        <label className="field"><span>Daraja</span>
-          <select value={f.level} onChange={set('level')}>{Object.entries(LEVELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
-        </label>
-      )}
-
-      <fieldset className="group">
-        <legend>Raqamli natija</legend>
-        <label className="field"><span>Qanday o'lchanadi</span>
-          <input value={f.measure} onChange={set('measure')} maxLength={200} placeholder="Masalan: oyiga yangi mijozlar soni" />
-        </label>
-        <label className="field"><span>Metrikaga bog'lash</span>
-          <select value={f.metric_id} onChange={set('metric_id')}>
-            <option value="">Bog'lanmagan — qiymatni qo'lda yangilayman</option>
-            {areaMetrics.map((m) => <option key={m.id} value={m.id}>{m.name}{m.unit ? ` (${m.unit})` : ''}</option>)}
-          </select>
-        </label>
-        <div className="field-row">
-          <label className="field"><span>Maqsad qiymati</span><input value={f.target_value} onChange={set('target_value')} inputMode="decimal" placeholder="Ixtiyoriy" /></label>
-          {!f.metric_id && <label className="field"><span>Birlik</span><input value={f.unit} onChange={set('unit')} maxLength={20} placeholder="USD, dona" /></label>}
-        </div>
-        <div className="field-row">
-          <label className="field"><span>Boshlang'ich qiymat</span><input value={f.baseline_value} onChange={set('baseline_value')} inputMode="decimal" placeholder={linked && !goal ? 'Metrikaning hozirgi qiymati' : 'Ixtiyoriy'} /></label>
-          {!f.metric_id && <label className="field"><span>Hozirgi qiymat</span><input value={f.current_value} onChange={set('current_value')} inputMode="decimal" placeholder="Ixtiyoriy" /></label>}
-        </div>
-        <p className="muted small">Progress = boshlang'ich qiymatdan maqsadgacha bosib o'tilgan ulush. Qarzni kamaytirish kabi maqsadlarda boshlang'ich qiymat muhim.</p>
-      </fieldset>
-
       <div className="field-row">
-        <label className="field"><span>Boshlanish</span><input type="date" value={f.start_date} onChange={set('start_date')} /></label>
+        {!f.metric_id && <label className="field"><span>Hozir</span><input value={f.current_value} onChange={set('current_value')} inputMode="decimal" placeholder="0" /></label>}
         <label className="field"><span>Muddat</span><input type="date" value={f.target_date} onChange={set('target_date')} /></label>
       </div>
-      <label className="field"><span>Ko'rib chiqish sanasi</span><input type="date" value={f.review_date} onChange={set('review_date')} /></label>
-      <label className="field"><span>Tavsif (ixtiyoriy)</span><textarea value={f.description} onChange={set('description')} maxLength={2000} /></label>
+      <More label="yo'nalish, boshlang'ich qiymat, metrika, tavsif">
+        <div className="field-row">
+          <label className="field"><span>Yo'nalish</span>
+            <select value={f.area_id} onChange={set('area_id')}>{areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</select>
+          </label>
+          <label className="field"><span>Ustuvorlik</span>
+            <select value={f.priority} onChange={set('priority')}>{PRIORITIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
+          </label>
+        </div>
+        <label className="field"><span>Raqam nimani o'lchaydi</span>
+          <input value={f.measure} onChange={set('measure')} maxLength={200} placeholder="Masalan: oyiga yangi mijozlar soni" />
+        </label>
+        <label className="field"><span>Boshlang'ich qiymat</span><input value={f.baseline_value} onChange={set('baseline_value')} inputMode="decimal" placeholder={linked && !goal ? 'Metrikaning hozirgi qiymati' : 'Ixtiyoriy, masalan qarzni kamaytirishda'} /></label>
+        {areaMetrics.length > 0 && (
+          <label className="field"><span>Metrikaga bog'lash</span>
+            <select value={f.metric_id} onChange={set('metric_id')}>
+              <option value="">Bog'lanmagan: raqamni qo'lda yangilayman</option>
+              {areaMetrics.map((m) => <option key={m.id} value={m.id}>{m.name}{m.unit ? ` (${m.unit})` : ''}</option>)}
+            </select>
+          </label>
+        )}
+        {parents.length > 0 && (
+          <label className="field"><span>Katta maqsadning qismi</span>
+            <select value={f.parent_id} onChange={set('parent_id')}>
+              <option value="">Yo'q, mustaqil maqsad</option>
+              {parents.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
+            </select>
+          </label>
+        )}
+        <label className="field"><span>Tavsif</span><textarea value={f.description} onChange={set('description')} maxLength={2000} /></label>
+      </More>
       {error && <p className="error">{error}</p>}
       <button className="btn wide" disabled={busy}>{busy ? 'Saqlanmoqda…' : submitLabel || (goal ? 'Saqlash' : "Maqsadni qo'shish")}</button>
     </form>

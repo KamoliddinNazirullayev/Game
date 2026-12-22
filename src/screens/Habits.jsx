@@ -9,7 +9,7 @@ import HabitDetail from '../components/HabitDetail.jsx';
 /** Barcha odatlar: bugun kerak bo'lganlar, bajarilganlar, bugun rejada yo'qlar va arxiv. */
 export default function Habits({ areas = [] }) {
   const [data, setData] = useState(null);
-  const [areaId, setAreaId] = useState('');
+  const areaId = '';
   const [showArchived, setShowArchived] = useState(false);
   const [sheet, setSheet] = useState(null); // 'new' | habit
   const [error, setError] = useState('');
@@ -44,16 +44,7 @@ export default function Habits({ areas = [] }) {
           <h1>Odatlar</h1>
           <button className="btn sm" onClick={() => setSheet('new')}>Odat qo'shish</button>
         </div>
-        <p className="muted small">Faqat fakt: bajarildimi yoki yo'q. Ball, streak va jazo yo'q. O'tkazilgan kun foizni tushirmaydi.</p>
       </header>
-
-      <div className="filters">
-        <select value={areaId} onChange={(e) => setAreaId(e.target.value)} aria-label="Yo'nalish">
-          <option value="">Barcha yo'nalishlar</option>
-          {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-        </select>
-        <label className="check small"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Arxiv</label>
-      </div>
 
       {error && <p className="error">{error}</p>}
       {!data ? <p className="muted">Yuklanmoqda…</p> : habits.length === 0 ? (
@@ -66,6 +57,8 @@ export default function Habits({ areas = [] }) {
           <div className="list">{items.map(row)}</div>
         </section>
       ))}
+
+      <label className="check small muted-link"><input type="checkbox" checked={showArchived} onChange={(e) => setShowArchived(e.target.checked)} /> Arxivdagi odatlarni ko'rsatish</label>
 
       {sheet === 'new' && (
         <Sheet title="Yangi odat" onClose={() => setSheet(null)}>

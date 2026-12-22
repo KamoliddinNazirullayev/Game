@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, inTelegram, haptic } from './api.js';
-import { IconToday, IconTasks, IconGoals, IconAreas, IconReview, IconSettings } from './icons.jsx';
+import { IconToday, IconTasks, IconGoals, IconReview, IconSettings } from './icons.jsx';
 import Login from './screens/Login.jsx';
 import Today from './screens/Today.jsx';
 import Areas from './screens/Areas.jsx';
@@ -16,13 +16,12 @@ import Habits from './screens/Habits.jsx';
 import Review from './screens/Review.jsx';
 import { refreshTimer } from './timer.js';
 
-// Navigatsiya 4 bosqichli siklni takrorlaydi: Execution, Planning, Direction, Review
+// Minimal: 4 bo'lim. Yo'nalishlar va metrikalar Sozlamalar ichida.
 const TABS = [
   { key: 'today', label: 'Bugun', Icon: IconToday },
-  { key: 'tasks', label: 'Vazifalar', Icon: IconTasks },
+  { key: 'tasks', label: 'Ishlar', Icon: IconTasks },
   { key: 'goals', label: 'Maqsadlar', Icon: IconGoals },
-  { key: 'areas', label: "Yo'nalishlar", Icon: IconAreas },
-  { key: 'review', label: 'Tahlil', Icon: IconReview },
+  { key: 'review', label: 'Hafta', Icon: IconReview },
 ];
 
 const SCREENS = {
@@ -37,7 +36,7 @@ const SCREENS = {
 };
 
 // Nav'da qaysi bo'lim belgilanadi (ichki sahifalar o'z bo'limiga tegishli)
-const PARENT = { metrics: 'areas', habits: 'today' };
+const PARENT = { metrics: 'settings', areas: 'settings', habits: 'today' };
 
 function currentRoute() {
   const [key, param] = window.location.hash.replace(/^#\/?/, '').split('/');
