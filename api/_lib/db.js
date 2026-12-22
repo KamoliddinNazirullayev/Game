@@ -42,10 +42,13 @@ async function getDriver() {
     const typesConfig = {
       getTypeParser: (oid, format) => PARSERS[oid] || neonTypes.getTypeParser(oid, format),
     };
-    const sql = neon(url, { types: typesConfig });
+    // neon() umumiy `types` sozlamasini e'tiborsiz qoldiradi: u faqat har bir so'rovning o'z opsiyasidan o'qiladi.
+    // Shuning uchun parserlar har bir so'rovga beriladi, aks holda DATE Date obyekti bo'lib keladi.
+    const sql = neon(url);
+    const opts = { types: typesConfig };
     driver = {
-      query: (text, params = []) => sql.query(text, params),
-      transaction: (list) => sql.transaction(list.map(([text, params]) => sql.query(text, params || []))),
+      query: (text, params = []) => sql.query(text, params, opts),
+      transaction: (list) => sql.transaction(list.map(([text, params]) => sql.query(text, params || [], opts))),
       end: async () => {},
     };
   }
