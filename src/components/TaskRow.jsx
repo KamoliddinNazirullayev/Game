@@ -12,7 +12,7 @@ const STOP = <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true">
  * card=true: Bugun ekranidagi asosiy ish kartasi ("Boshlash"/"To'xtatish" so'z bilan).
  * menu: "⋯" ichidagi qo'shimcha amallar ([{ label, onClick, danger }]).
  */
-export default function TaskRow({ task: t, today, onOpen, onChanged, showContext = true, actions = null, menu = null, card = false }) {
+export default function TaskRow({ task: t, today, onOpen, onChanged, showContext = true, actions = null, menu = null, card = false, mark = null, compact = false }) {
   const timer = useTimer();
   const running = timer?.task_id === t.id;
   const elapsed = useElapsed(running && card ? timer.started_at : null);
@@ -36,7 +36,7 @@ export default function TaskRow({ task: t, today, onOpen, onChanged, showContext
   }
 
   const meta = [
-    t.due_date && (!card || overdue) && <span key="d" className={overdue ? 'overdue' : ''}>{overdue ? 'Muddati o\u2018tgan: ' : ''}{dueLabel(t.due_date, today)}</span>,
+    t.due_date && (!card || overdue) && !(compact && t.due_date === today) && <span key="d" className={overdue ? 'overdue' : ''}>{overdue ? 'Muddati o\u2018tgan: ' : ''}{dueLabel(t.due_date, today)}</span>,
     showContext && !card && (t.project_title || t.goal_title || t.area_name) && <span key="c">{t.project_title || t.goal_title || t.area_name}</span>,
     t.spent_min > 0 && <span key="s">{minutesLabel(t.spent_min)}{t.estimate_min ? ` / ${minutesLabel(t.estimate_min)}` : ''}</span>,
     !t.spent_min && t.estimate_min && <span key="e">reja {minutesLabel(t.estimate_min)}</span>,
@@ -51,7 +51,7 @@ export default function TaskRow({ task: t, today, onOpen, onChanged, showContext
         {done && CHECK}
       </button>
       <div className="grow">
-        <div className="task-title">{t.priority === 1 && !done && <span className="prio" title="Yuqori ustuvorlik" aria-label="Yuqori ustuvorlik">●</span>}{t.title}</div>
+        <div className="task-title">{mark && <span className="mit-num" title="Asosiy ish">{mark}</span>}{t.priority === 1 && !done && <span className="prio" title="Yuqori ustuvorlik" aria-label="Yuqori ustuvorlik">●</span>}{t.title}</div>
         {meta.length > 0 && <div className="muted small task-meta">{meta.reduce((acc, el, i) => (i ? [...acc, ' · ', el] : [el]), [])}</div>}
       </div>
       {actions}

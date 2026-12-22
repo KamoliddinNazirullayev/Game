@@ -486,17 +486,8 @@ input, select { width: 100%; }
 .legend .cell { width: 14px; height: 14px; aspect-ratio: auto; display: inline-grid; font-size: 10px; margin-left: 6px; }
 
 /* Kun bosqichlari: Reja · Bajarish · Xulosa */
-.steps { list-style: none; margin: 0 0 14px; padding: 4px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; border-radius: 18px; box-shadow: none; }
-.steps li, .steps a { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 0; border-radius: 14px; font-size: 13.5px; color: var(--muted); transition: background .4s var(--ease), color .3s; }
-.steps a { width: 100%; }
-.steps .done { color: var(--text); }
-.steps .done svg { color: var(--accent); }
-.steps .current { background: var(--accent); color: var(--accent-text); font-weight: 600; }
 
 /* Kunlik reja */
-.intention-card { padding: 18px; }
-.intention-card .label { margin: 0; font-size: 13px; color: var(--muted); font-weight: 500; }
-.intention-card .text { margin: 6px 0 2px; font-size: 21px; line-height: 1.3; font-weight: 600; letter-spacing: -0.01em; }
 .intention-form { display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
 .intention-form .btn, .intention-form .link { align-self: flex-start; }
 .intention-form .field { flex: 1; margin: 0; }
@@ -506,20 +497,11 @@ input, select { width: 100%; }
 .plan-hint { margin: 10px 0 0; }
 .other-tasks { padding: 2px 14px; margin: 10px 0 0; }
 .toggle { background: none; border: 0; padding: 4px 0; cursor: pointer; color: var(--muted); font-size: 13px; }
-.btn.add-plan { margin-top: 12px; min-height: 48px; border-radius: 16px; background: var(--glass); color: var(--accent); font-weight: 500; }
-.capacity { margin-top: 16px; }
-.capacity .bar { height: 6px; border-radius: 3px; margin: 6px 0; }
-.capacity .bar.over span { background: var(--danger); }
 .warn { color: var(--danger); margin: 4px 0; }
 .pick-head { font-size: 13px; color: var(--muted); font-weight: 600; margin: 18px 0 4px; }
 .pick-row { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid var(--line); }
 .icon-btn.star { color: var(--faint); }
 .icon-btn.star.on { color: #d97706; }
-.close-day { display: flex; align-items: center; gap: 12px; padding: 16px 16px 16px 18px; margin-top: 22px; }
-.close-day p { margin: 0; }
-@media (max-width: 600px) {
-  .intention-form { flex-direction: column; align-items: stretch; }
-}
 
 /* Kechki review */
 .review-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; text-align: center; }
@@ -641,27 +623,90 @@ a.stale { color: var(--danger); }
 .next-box { background: var(--fill); border-radius: 14px; padding: 12px; margin-bottom: 14px; }
 .next-box p { margin: 0 0 8px; }
 .next-box.stalled { background: var(--danger-soft); }
-.rollover-item { padding: 12px 0; border-top: 1px solid var(--line); }
-.rollover-item:first-child { border-top: 0; }
-.rollover-item p { margin: 6px 0 0; }
-.rollover-item .chips { margin-top: 8px; flex-wrap: wrap; }
 .pick-date { gap: 8px; margin-top: 8px; }
 
-/* v2.0: Bugun — tavsiya, holat, sig'im */
-.next-action { border: 1.5px solid var(--accent-soft); }
-.next-action .label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 0 0 4px; }
-.next-action .text { font-size: 18px; font-weight: 650; margin: 0 0 4px; display: block; }
-.next-action .why { margin: 6px 0 10px; }
-.next-action.empty .text { color: var(--muted); }
 .plain-list { margin: 4px 0 10px; padding-left: 18px; }
 .row.gap { gap: 8px; }
-.day-status { margin: 0 2px 10px; }
-.day-status .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--muted); vertical-align: 1px; }
-.day-status .dot.planned { background: var(--accent); }
-.day-status .dot.in_progress { background: var(--accent-strong); }
-.day-status .dot.reviewed { background: #2e9d5b; }
-.cap-line { margin-top: 8px; }
 .mit-chain { margin: 2px 0 6px 34px; }
 .notif-log li { padding: 6px 0; border-top: 1px solid var(--line); gap: 8px; }
 .notif-log li:first-child { border-top: 0; }
 .chips.reasons { margin: 8px 0 6px; }
+
+/* Bugun: bir vaqtda bitta rejim */
+.card .label, .hero .label { margin: 0; font-size: 12.5px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
+.wizard-head { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 12px; }
+.wizard-dots { display: inline-flex; gap: 5px; }
+.wizard-dots i { width: 22px; height: 5px; border-radius: 3px; background: var(--line); transition: background .4s var(--ease); }
+.wizard-dots i.on { background: var(--accent); }
+.wizard-q { margin: 0 0 4px; font-size: 19px; line-height: 1.3; }
+.wizard-foot { display: flex; justify-content: space-between; gap: 10px; margin-top: 12px; }
+.wizard-foot .btn:last-child { flex: 1; max-width: 260px; margin-left: auto; }
+.ask-card { padding: 18px; }
+.ask-title { margin: 8px 0 2px; font-size: 20px; font-weight: 650; line-height: 1.3; }
+.ask-q { margin: 16px 0 8px; font-weight: 500; }
+.ask-main { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 6px; }
+.ask-more { flex-wrap: wrap; margin-top: 6px; }
+.warn-note { color: var(--danger); margin: 8px 0 0; }
+.skip-link { display: block; margin: 0 auto; color: var(--muted); }
+.pick-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.pick-item {
+  width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; padding: 12px 14px; border-radius: 16px;
+  border: 1.5px solid transparent; background: var(--fill); cursor: pointer; transition: background .25s, border-color .25s, transform .3s var(--spring);
+}
+.pick-item:active { transform: scale(.985); }
+.pick-item .grow { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pick-item.on { background: var(--accent-soft); border-color: var(--accent); }
+.pick-num {
+  flex: none; width: 26px; height: 26px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 13px; font-weight: 700;
+  border: 1.5px solid var(--line); color: var(--accent-text);
+}
+.pick-item.on .pick-num, .pick-num.on { background: var(--accent); border-color: var(--accent); }
+.pick-empty { margin: 12px 0 0; }
+.pick-add { margin: 12px 0 2px; }
+.pick-sum { margin: 0 4px; }
+.big-input { width: 100%; font-size: 17px; padding: 14px; margin-top: 10px; }
+.plan-summary ol { list-style: none; padding: 0; margin: 8px 0 4px; display: grid; gap: 8px; }
+.plan-summary li { display: flex; align-items: center; gap: 10px; }
+.plan-summary .pick-num { width: 22px; height: 22px; font-size: 12px; }
+.day-goal { margin: 0 4px 12px; font-size: 15px; line-height: 1.4; }
+.notice-row { display: flex; width: 100%; align-items: center; gap: 8px; text-align: left; border-radius: 16px; padding: 10px 14px; margin-bottom: 12px; font-size: 14.5px; cursor: pointer; color: var(--text); }
+.hero { padding: 20px 18px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.hero p { margin: 0; }
+.hero-title { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; }
+.hero .btn { margin-top: 8px; }
+.hero-note { margin-top: 4px !important; }
+.now-card {
+  background: var(--text); color: var(--bg); border-radius: var(--radius); padding: 18px; margin-bottom: 14px;
+  box-shadow: var(--shadow-lift); animation: rise .45s var(--spring) both;
+}
+.now-card .now-label { margin: 0; font-size: 12.5px; font-weight: 600; opacity: .65; }
+.now-card .now-title { display: block; background: none; border: 0; padding: 0; margin: 6px 0 4px; color: inherit; text-align: left; font-size: 21px; font-weight: 700; line-height: 1.3; cursor: pointer; }
+.now-card .now-meta { margin: 0; font-size: 13.5px; opacity: .65; }
+.now-actions { display: flex; gap: 8px; margin-top: 14px; }
+.now-actions .btn { flex: 1; }
+.now-start { background: var(--bg); color: var(--text); }
+.now-done { background: rgba(127, 127, 140, .28); color: inherit; }
+.now-card.running .now-start { background: var(--accent); color: #fff; }
+@keyframes rise { from { opacity: 0; transform: translateY(8px) scale(.985); } to { opacity: 1; transform: none; } }
+.add-link { margin: 4px 4px 0; }
+.habits-block { margin-top: 6px; }
+.day-links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 22px 4px 0; }
+.mit-num {
+  display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; margin-right: 8px; vertical-align: 1px;
+  background: var(--accent); color: var(--accent-text); font-size: 11px; font-weight: 700;
+}
+@media (prefers-reduced-motion: reduce) { .now-card { animation: none; } }
+
+/* Tahlil: xulosa va bitta tavsiya */
+.verdict { padding: 20px 18px; }
+.verdict-text { margin: 8px 0 14px; font-size: 20px; font-weight: 650; line-height: 1.35; letter-spacing: -0.01em; }
+.verdict-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; border-top: 1px solid var(--line); padding-top: 14px; }
+.kpi p { margin: 0; }
+.kpi-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.kpi-prev { font-size: 12px; margin-top: 2px !important; }
+.advice { border: 1.5px solid var(--accent-soft); }
+.advice p { margin: 6px 0 10px; line-height: 1.45; }
+a.disclosure { text-decoration: none; }
+.now-start { white-space: nowrap; }
+.hero .row { flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; }
+.hero .row .btn { margin-top: 0; }
