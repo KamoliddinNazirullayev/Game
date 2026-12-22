@@ -3,7 +3,7 @@ const WEEKDAYS = ['yakshanba', 'dushanba', 'seshanba', 'chorshanba', 'payshanba'
 
 /** 'YYYY-MM-DD' yoki Date -> "20-dekabr, yakshanba" */
 export function longDate(d = new Date()) {
-  const date = typeof d === 'string' ? new Date(d + 'T12:00:00') : d;
+  const date = typeof d === 'string' ? new Date(isoDay(d) + 'T12:00:00') : d;
   return `${date.getDate()}-${MONTHS[date.getMonth()]}, ${WEEKDAYS[date.getDay()]}`;
 }
 
@@ -58,8 +58,15 @@ export function formatDelta(metric, current, previous) {
   return { text, tone };
 }
 
+/** Sana qiymatini 'YYYY-MM-DD' ga keltiradi: vaqt qo'shilgan satr yoki Date kelsa ham buzilmaydi. */
+export function isoDay(v) {
+  if (!v) return v;
+  if (v instanceof Date) return `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, '0')}-${String(v.getDate()).padStart(2, '0')}`;
+  return String(v).slice(0, 10);
+}
+
 export function shortDate(iso) {
-  const d = new Date(iso + 'T12:00:00');
+  const d = new Date(isoDay(iso) + 'T12:00:00');
   return `${d.getDate()}-${MONTHS[d.getMonth()]}`;
 }
 
@@ -70,7 +77,7 @@ export function localToday() {
 
 /** '2027-12-31' -> "31-dekabr 2027" */
 export function dateWithYear(iso) {
-  const d = new Date(iso + 'T12:00:00');
+  const d = new Date(isoDay(iso) + 'T12:00:00');
   return `${d.getDate()}-${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
@@ -83,14 +90,16 @@ export function minutesLabel(m) {
 }
 
 export function addDaysLocal(iso, n) {
-  const d = new Date(iso + 'T12:00:00');
+  const d = new Date(isoDay(iso) + 'T12:00:00');
   d.setDate(d.getDate() + n);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
 /** Muddat yorlig'i: "Bugun", "Ertaga", "Kecha", yoki "24-dekabr" */
-export function dueLabel(iso, todayIso) {
-  if (!iso) return '';
+export function dueLabel(rawIso, rawToday = localToday()) {
+  if (!rawIso) return '';
+  const iso = isoDay(rawIso);
+  const todayIso = isoDay(rawToday) || localToday();
   if (iso === todayIso) return 'Bugun';
   if (iso === addDaysLocal(todayIso, 1)) return 'Ertaga';
   if (iso === addDaysLocal(todayIso, -1)) return 'Kecha';
