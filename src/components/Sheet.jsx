@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 
 /** Telefonda pastdan chiqadigan, kompyuterda markazdagi oyna. */
 export default function Sheet({ title, onClose, children }) {
@@ -8,7 +9,9 @@ export default function Sheet({ title, onClose, children }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  return (
+  // body'ga chiqariladi: animatsiya yoki blur bo'lgan ota element ichida "fixed" oyna
+  // ekranga emas, o'sha elementga bog'lanib qoladi va yuqori qismi kesiladi
+  return createPortal(
     <div className="overlay" onClick={onClose}>
       <div className="sheet" role="dialog" aria-modal="true" aria-label={title} onClick={(e) => e.stopPropagation()}>
         <div className="row between sheet-head">
@@ -17,6 +20,7 @@ export default function Sheet({ title, onClose, children }) {
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
