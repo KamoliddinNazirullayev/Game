@@ -231,13 +231,13 @@ export function AmountFields({ f, setF, rate, label = 'Summa' }) {
   );
 }
 
-export function MoneyForm({ space, kind: initKind = 'income', product = false, clients, client, onClose, onSaved }) {
+export function MoneyForm({ space, kind: initKind = 'income', product = false, clients, client, defaultClientId, onClose, onSaved }) {
   const thisMonth = localToday().slice(0, 7);
   const [rate, setRate] = useState('');
   const [f, setF] = useState({
     kind: initKind, amount: client ? String(client.left_orig || client.monthly_fee || '') : '', category: client ? "Mijoz to'lovi" : '', note: '', qty: '', day: localToday(),
     currency: client?.currency || 'usd', method: client?.method || 'bank', rate: '',
-    client_id: client ? String(client.id) : '', period: client?.due_period || thisMonth,
+    client_id: client ? String(client.id) : defaultClientId ? String(defaultClientId) : '', period: client?.due_period || thisMonth,
   });
   const [error, setError] = useState('');
   useEffect(() => {
@@ -254,7 +254,7 @@ export function MoneyForm({ space, kind: initKind = 'income', product = false, c
     setError('');
     try {
       const body = { space_id: space.id, kind: f.kind, amount: f.amount, currency: f.currency, method: f.method, rate: f.currency === 'uzs' ? f.rate : undefined, category: f.category, note: f.note, day: f.day, qty: f.qty ? Number(f.qty) : null };
-      if (f.kind === 'income' && f.client_id) { body.client_id = Number(f.client_id); body.period = f.period; }
+      if (f.client_id) { body.client_id = Number(f.client_id); if (f.kind === 'income') body.period = f.period; }
       await api('money', { method: 'POST', body });
       onSaved();
     } catch (err) {
@@ -271,14 +271,14 @@ export function MoneyForm({ space, kind: initKind = 'income', product = false, c
         {!client && (
           <div className="seg wide-seg" role="tablist">
             {[['income', 'Tushum'], ['expense', 'Xarajat']].map(([k, l]) => (
-              <button type="button" key={k} className={f.kind === k ? 'on' : ''} onClick={() => setF({ ...f, kind: k, category: '', client_id: '' })}>{l}</button>
+              <button type="button" key={k} className={f.kind === k ? 'on' : ''} onClick={() => setF({ ...f, kind: k, category: '' })}>{l}</button>
             ))}
           </div>
         )}
-        {agency && f.kind === 'income' && !client && (
+        {agency && !client && (
           <label className="field"><span>Loyiha</span>
-            <select value={f.client_id} onChange={(e) => pickClient(e.target.value)}>
-              <option value="">Loyihasiz tushum</option>
+            <select value={f.client_id} onChange={(e) => (f.kind === 'income' ? pickClient(e.target.value) : setF({ ...f, client_id: e.target.value }))}>
+              <option value="">{f.kind === 'income' ? 'Loyihasiz tushum' : 'Agentlikning umumiy xarajati'}</option>
               {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </label>
@@ -289,7 +289,7 @@ export function MoneyForm({ space, kind: initKind = 'income', product = false, c
             {[-1, 0, 1].map((k) => { const m = shiftMonth(thisMonth, k); return <button type="button" key={m} className={`chip ${f.period === m ? 'on' : ''}`} onClick={() => setF({ ...f, period: m })}>{monthShort(m)} uchun</button>; })}
           </div>
         )}
-        {!f.client_id && (
+        {!(f.kind === 'income' && f.client_id) && (
           <div className="chips">
             {cats.map((c) => <button type="button" key={c} className={`chip ${f.category === c ? 'on' : ''}`} onClick={() => setF({ ...f, category: c })}>{c}</button>)}
           </div>

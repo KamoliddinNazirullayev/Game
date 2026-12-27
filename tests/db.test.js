@@ -914,7 +914,7 @@ test('DB', { skip }, async (t) => {
     assert.equal(cash['uzs-cash'], 6000000);
     assert.equal(cash['usd-bank'] >= 500, true);
     assert.equal(mon.rate, 12500);
-    assert.ok(mon.by_client.some((x) => x.client_id === c.id && x.amount === 980), "shu oy olingan pul, qaysi oy uchunligidan qat'i nazar");
+    assert.ok(mon.by_client.some((x) => x.client_id === c.id && x.amount === 480), 'keyingi oy uchun to\'lov bu oy tushumiga kirmaydi');
 
     // So'mdagi o'tkazma: ikkala tomonda ham asl summa
     await call('money/transfer', { method: 'POST', headers: h, body: { from_space_id: fin.id, to_space_id: syn.id, amount: 1250000, currency: 'uzs', method: 'cash', rate: 12500 } });
@@ -930,6 +930,19 @@ test('DB', { skip }, async (t) => {
     assert.equal(cl2.open_tasks, 1);
     const ov = (await call('overview', { headers: h })).body;
     assert.ok(ov.projects.find((p) => p.key === 'synonym').kpi.includes('loyiha'));
+
+    // Oldindan to'lov o'sha oy tushumiga kiradi (bu oy foydasi oshmaydi), kassaga esa darhol
+    const synNow = (await call('money', { headers: h, query: { space_id: String(syn.id) } })).body;
+    const synNext = (await call('money', { headers: h, query: { space_id: String(syn.id), month: next } })).body;
+    assert.equal(synNow.by_client.find((x) => x.client_id === c.id).amount, 480);
+    assert.equal(synNext.by_client.find((x) => x.client_id === c.id).amount, 500);
+    // Loyihaga bog'langan xarajat: loyiha foydasi
+    await call('money', { method: 'POST', headers: h, body: { space_id: syn.id, kind: 'expense', amount: 80, category: 'Reklama', client_id: c.id } });
+    const after = (await call('money', { headers: h, query: { space_id: String(syn.id) } })).body;
+    const row = after.by_client.find((x) => x.client_id === c.id);
+    assert.equal(row.expense, 80);
+    assert.equal(row.profit, 400);
+    assert.equal((await call(`clients/${c.id}`, { headers: h })).body.client.pay_status, 'paid_ahead');
   });
 
   await closeDb();

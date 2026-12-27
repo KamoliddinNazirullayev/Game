@@ -294,6 +294,9 @@ export const leads = crud({
 
 // ---------- Pul ----------
 
+/** Hisob sanasi: mijoz to'lovi qaysi oy uchun bo'lsa, o'sha oyga yoziladi (28-dekabrda yanvar uchun → yanvar). Kassa esa kelgan kuni. */
+export const ACC_DAY = (a = '') => `(CASE WHEN ${a}kind = 'income' AND ${a}period IS NOT NULL THEN (${a}period || '-01')::date ELSE ${a}day END)`;
+
 const MONEY_SELECT = `SELECT m.id, m.space_id, m.day, m.kind, m.amount::float AS amount, m.amount_orig::float AS amount_orig, m.currency, m.method, m.rate::float AS rate, m.period, m.category, m.note, m.qty, m.client_id, m.peer_id, c.name AS client_name,
   s.name AS space_name, s.color AS space_color, ps.id AS peer_space_id, ps.name AS peer_space_name, ps.color AS peer_space_color
   FROM lifeos.money_entries m JOIN lifeos.spaces s ON s.id = m.space_id
@@ -343,7 +346,7 @@ export async function moneySummary(from, to) {
        COALESCE(SUM(amount) FILTER (WHERE kind = 'transfer_out'), 0)::float AS transfer_out,
        COALESCE(SUM(qty) FILTER (WHERE kind = 'income'), 0)::int AS sales,
        COALESCE(SUM(amount) FILTER (WHERE kind = 'expense' AND category ILIKE 'reklama%'), 0)::float AS ads
-     FROM lifeos.money_entries WHERE voided_at IS NULL AND day >= $1 AND day < $2 GROUP BY space_id`,
+     FROM lifeos.money_entries WHERE voided_at IS NULL AND ${ACC_DAY()} >= $1 AND ${ACC_DAY()} < $2 GROUP BY space_id`,
     [from, to],
   );
   return Object.fromEntries(rows.map((r) => [r.space_id, { ...r, profit: r.income - r.expense }]));
@@ -368,7 +371,7 @@ export async function money(req, res, [idPart]) {
       const month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : day.slice(0, 7);
       const [from, to] = monthRange(month);
       const params = [from, to];
-      let where = ' AND m.day >= $1 AND m.day < $2';
+      let where = ` AND ${ACC_DAY('m.')} >= $1 AND ${ACC_DAY('m.')} < $2`;
       let space = null;
       if (req.query.space_id) {
         space = await getSpace(int(req.query.space_id, 1, 1e9), day);
@@ -390,8 +393,13 @@ export async function money(req, res, [idPart]) {
            FROM lifeos.money_entries WHERE voided_at IS NULL AND space_id = $1 AND kind = 'expense' AND day >= $2 AND day < $3
            GROUP BY 1 ORDER BY 2 DESC`, [space.id, from, to]);
         extra.by_client = await query(
-          `SELECT m.client_id, c.name, SUM(m.amount)::float AS amount FROM lifeos.money_entries m JOIN lifeos.clients c ON c.id = m.client_id
-           WHERE m.voided_at IS NULL AND m.space_id = $1 AND m.kind = 'income' AND m.day >= $2 AND m.day < $3 GROUP BY 1, 2 ORDER BY 3 DESC`, [space.id, from, to]);
+          `SELECT m.client_id, c.name,
+             COALESCE(SUM(m.amount) FILTER (WHERE m.kind = 'income'), 0)::float AS amount,
+             COALESCE(SUM(m.amount) FILTER (WHERE m.kind = 'expense'), 0)::float AS expense
+           FROM lifeos.money_entries m JOIN lifeos.clients c ON c.id = m.client_id
+           WHERE m.voided_at IS NULL AND m.space_id = $1 AND m.kind IN ('income','expense') AND ${ACC_DAY('m.')} >= $2 AND ${ACC_DAY('m.')} < $3
+           GROUP BY 1, 2 ORDER BY 3 DESC`, [space.id, from, to]);
+        for (const r of extra.by_client) r.profit = r.amount - r.expense;
         extra.cash = await cashBy(space.id);
       }
       return res.status(200).json({
@@ -412,7 +420,7 @@ export async function money(req, res, [idPart]) {
         if (!c) throw new HttpError(400, 'Loyiha bu bo\u2018limda emas');
       }
       // Mijoz to'lovi qaysi oy uchun: berilmasa, to'langan kunning oyi
-      const period = clientIdV ? (/^\d{4}-\d{2}$/.test(body.period || '') ? body.period : when.slice(0, 7)) : null;
+      const period = clientIdV && kind === 'income' ? (/^\d{4}-\d{2}$/.test(body.period || '') ? body.period : when.slice(0, 7)) : null;
       const [row] = await query(
         `INSERT INTO lifeos.money_entries (space_id, day, kind, amount, amount_orig, currency, method, rate, category, note, qty, client_id, period)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,

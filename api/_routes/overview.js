@@ -2,7 +2,7 @@ import { HttpError } from '../_lib/http.js';
 import { query } from '../_lib/db.js';
 import { today, addDays } from '../_lib/time.js';
 import { getSettings } from './settings.js';
-import { listSpaces, moneySummary, balanceOf, monthRange, clientsWithStatus, cashBy } from './spaces.js';
+import { listSpaces, moneySummary, balanceOf, monthRange, clientsWithStatus, cashBy, ACC_DAY } from './spaces.js';
 
 // Dashboard va 2027 maqsadlar uchun yig'ma ma'lumot. Hamma raqam mavjud yozuvlardan hisoblanadi, hech narsa qo'lda kiritilmaydi.
 
@@ -128,7 +128,7 @@ export default async function overview(req, res, [part]) {
   const [y, mo] = month.split('-').map(Number);
   const daysInMonth = new Date(Date.UTC(y, mo, 0)).getUTCDate();
   const [{ n: monthEntries }] = await query(
-    "SELECT COUNT(*)::int AS n FROM lifeos.money_entries m JOIN lifeos.spaces s ON s.id = m.space_id WHERE m.voided_at IS NULL AND s.grp = 'ish' AND m.kind IN ('income','expense') AND m.day >= $1 AND m.day < $2",
+    `SELECT COUNT(*)::int AS n FROM lifeos.money_entries m JOIN lifeos.spaces s ON s.id = m.space_id WHERE m.voided_at IS NULL AND s.grp = 'ish' AND m.kind IN ('income','expense') AND ${ACC_DAY('m.')} >= $1 AND ${ACC_DAY('m.')} < $2`,
     monthRange(month),
   );
   const forecast = dayNum >= 7 && monthEntries > 0 ? Math.round((profit / dayNum) * daysInMonth) : null;
