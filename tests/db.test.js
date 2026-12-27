@@ -842,7 +842,7 @@ test('DB', { skip }, async (t) => {
   await t.test("bo'limlar: o'tkazma foydaga kirmaydi, vazifa bo'limga tushadi", async () => {
     const h = cookie();
     const { spaces, totals } = (await call('spaces', { headers: h })).body;
-    assert.equal(spaces.length, 12, "11 ta + Namoz");
+    assert.equal(spaces.length, 11, "Oila olib tashlandi, Namoz qo'shildi");
     assert.ok(totals);
     const fin = spaces.find((s) => s.kind === 'finance');
     const prod = spaces.find((s) => s.key === 'daraja');

@@ -46,7 +46,7 @@ export const KIND_LABEL = {
 };
 
 /** Bugungi ishlar, vazifa qo'shish va boshqalar shu bo'limlarga vazifa biriktiradi (odat, maqsad, moliya o'z ma'lumotiga ega). */
-export const TASK_KINDS = ['agency', 'product', 'content', 'launch', 'family', 'learning', 'tools', 'basic', 'finance'];
+export const TASK_KINDS = ['agency', 'product', 'content', 'launch', 'learning', 'tools', 'basic', 'finance'];
 
 /** Changed hodisasi: boshqa ekranlar (menyu soni, Bugun) yangilanadi. */
 export function changed() {

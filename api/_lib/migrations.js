@@ -618,6 +618,15 @@ export const MIGRATIONS = [
           AND NOT EXISTS (SELECT 1 FROM lifeos.items l WHERE l.parent_id = s.id AND l.kind = 'lesson')`,
     ],
   },
+  {
+    version: 17,
+    name: 'remove_family',
+    statements: [
+      // Oila bo'limi olib tashlandi: vazifalari Umumiy vazifalarga o'tadi, bo'lim arxivlanadi (ma'lumot o'chirilmaydi).
+      "UPDATE lifeos.tasks SET space_id = NULL, item_id = NULL WHERE space_id IN (SELECT id FROM lifeos.spaces WHERE kind = 'family')",
+      "UPDATE lifeos.spaces SET archived_at = now() WHERE kind = 'family' AND archived_at IS NULL",
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;

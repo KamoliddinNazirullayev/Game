@@ -9,13 +9,12 @@ import Launch from './space/Launch.jsx';
 import Finance from './space/Finance.jsx';
 import HabitsSpace from './space/HabitsSpace.jsx';
 import GoalsSpace from './space/GoalsSpace.jsx';
-import Family from './space/Family.jsx';
 import Tools from './space/Tools.jsx';
 import Learning from './space/Learning.jsx';
 import Basic from './space/Basic.jsx';
 import Prayer from './space/Prayer.jsx';
 
-const PAGES = { agency: Agency, product: Product, content: Content, launch: Launch, finance: Finance, habits: HabitsSpace, goals: GoalsSpace, family: Family, tools: Tools, learning: Learning, basic: Basic, prayer: Prayer };
+const PAGES = { agency: Agency, product: Product, content: Content, launch: Launch, finance: Finance, habits: HabitsSpace, goals: GoalsSpace, tools: Tools, learning: Learning, basic: Basic, prayer: Prayer };
 
 export default function SpacePage({ spaceKey, sub }) {
   const spaces = useSpaces();

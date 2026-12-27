@@ -43,9 +43,8 @@ export default function TodayHub() {
     return () => window.removeEventListener('lifeos:changed', load);
   }, [load]);
 
-  // O'ng ustun: Bilim, Oila, Pul. Bo'limlar topilgach yuklanadi.
+  // O'ng ustun: Bilim, Pul. Bo'limlar topilgach yuklanadi.
   const learning = spaces.find((s) => s.kind === 'learning');
-  const family = spaces.find((s) => s.kind === 'family');
   const finance = spaces.find((s) => s.kind === 'finance');
   const prayerSp = spaces.find((s) => s.kind === 'prayer');
   const [prayer, setPrayer] = useState(null);
@@ -57,9 +56,8 @@ export default function TodayHub() {
       Promise.all([api(`items?space_id=${learning.id}&kind=stage`), api(`items?space_id=${learning.id}&kind=lesson`)])
         .then(([st, ls]) => setSide((x) => ({ ...x, step: buildRoad(st.items, ls.items).current || null }))).catch(() => {});
     }
-    if (family) api(`items?space_id=${family.id}&kind=date`).then((d) => setSide((x) => ({ ...x, dates: d.items }))).catch(() => {});
     if (finance) api(`money?space_id=${finance.id}`).then((d) => setSide((x) => ({ ...x, balance: d.balance }))).catch(() => {});
-  }, [learning?.id, family?.id, finance?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [learning?.id, finance?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = useAddTask({ defaultWhen: 'today' });
   const main = tasks ? pickMain(tasks, plan) : null;
@@ -95,7 +93,6 @@ export default function TodayHub() {
     changed();
   }
 
-  const nextDate = upcomingDate(side.dates, today);
   const allDone = tasks && tasks.length === 0 && doneToday.length > 0;
 
   return (
@@ -168,11 +165,6 @@ export default function TodayHub() {
               <span>{side.step ? `${side.step.n}. ${side.step.type === 'test' ? `Sinov: ${side.step.title}` : side.step.title}` : "Yo'l tugadi"} ›</span>
             </a>
           )}
-          {family && nextDate && (
-            <Panel title={family.name} right={<a href={`#/s/${family.key}`}>ochish ›</a>}>
-              <div className="money-line"><span>{nextDate.title}</span><span className="muted">{nextDate.days === 0 ? 'bugun' : `${nextDate.days} kun`}</span></div>
-            </Panel>
-          )}
           {finance && side.balance !== undefined && (
             <Panel title="Pul" right={<a href={`#/s/${finance.key}`}>{finance.name} ›</a>}>
               <div className="money-line big"><b>{money(side.balance)}</b><span className="muted small">shaxsiy qoldiq</span></div>
@@ -231,21 +223,4 @@ export function MainCard({ task: t, space, canPick, onPick, onChanged }) {
       </div>
     </section>
   );
-}
-
-/** Eng yaqin muhim sana (har yili takrorlanadi), 14 kun ichida. */
-export function upcomingDate(dates, today) {
-  if (!dates?.length || !today) return null;
-  const t = new Date(today + 'T12:00:00Z');
-  let best = null;
-  for (const d of dates) {
-    if (!d.day) continue;
-    const [, m, dd] = d.day.split('-').map(Number);
-    let next = new Date(Date.UTC(t.getUTCFullYear(), m - 1, dd, 12));
-    if (d.format !== 'once' && next < t) next = new Date(Date.UTC(t.getUTCFullYear() + 1, m - 1, dd, 12));
-    if (d.format === 'once') next = new Date(d.day + 'T12:00:00Z');
-    const days = Math.round((next - t) / 86400000);
-    if (days >= 0 && days <= 14 && (!best || days < best.days)) best = { title: d.title, days };
-  }
-  return best;
 }
