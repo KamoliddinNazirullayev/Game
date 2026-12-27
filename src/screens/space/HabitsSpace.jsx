@@ -46,10 +46,7 @@ export default function HabitsSpace({ space }) {
   const due = list.filter((h) => h.due_today || h.today_status);
   const doneToday = due.filter((h) => h.today_status === 'done').length;
   const week = list.reduce((a, h) => ({ done: a.done + (h.week?.done || 0), target: a.target + (h.week?.target || 0) }), { done: 0, target: 0 });
-  const rated = list.filter((h) => h.rate_30 !== null);
-  const weakest = [...rated].sort((a, b) => a.rate_30 - b.rate_30)[0];
   const best = [...list].map((h) => ({ h, s: streak(h, today) })).sort((a, b) => b.s - a.s)[0];
-  const avg30 = rated.length ? Math.round((rated.reduce((a, h) => a + h.rate_30, 0) / rated.length) * 100) : null;
 
   return (
     <>
@@ -57,8 +54,6 @@ export default function HabitsSpace({ space }) {
       <div className="kpis">
         <Kpi label="Shu hafta" value={week.target ? `${Math.round((week.done / week.target) * 100)}%` : '—'} sub={`${week.done} / ${week.target} belgi`} />
         <Kpi label="Eng uzun seriya" value={best?.s ? `${best.s} kun` : '—'} sub={best?.s ? best.h.name : ''} />
-        <Kpi label="Eng zaif" value={weakest ? weakest.name : '—'} tone="warn" sub={weakest ? `30 kunda ${Math.round(weakest.rate_30 * 100)}%` : ''} />
-        <Kpi label="30 kun o'rtacha" value={avg30 === null ? '—' : `${avg30}%`} />
       </div>
       <Panel title="Hafta" right={<a href="#/habits">+ odat · tahrirlash</a>}>
         {habits === null ? <p className="muted small">Yuklanmoqda…</p> : list.length === 0 ? <p className="muted small"><a href="#/habits">Birinchi odatni qo'shing ›</a></p> : (
