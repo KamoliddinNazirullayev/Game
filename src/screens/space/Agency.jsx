@@ -6,6 +6,40 @@ import { SpaceHead, Panel, Kpi, SpaceTasks, TaskList, AddLine, useAddTask, Entry
 import Sheet from '../../components/Sheet.jsx';
 import { saveSetting } from '../SpacePage.jsx';
 
+/** Foyda taqsimoti: "Ism:foiz;Ism:foiz". Asl ismlar ilovada yoziladi. */
+const DEFAULT_SPLIT = 'Asoschi:60;Hamkor:30;Xayriya:5;Zaxira:5';
+export function parseSplit(str) {
+  return String(str || DEFAULT_SPLIT).split(';').map((p) => { const i = p.lastIndexOf(':'); return { name: p.slice(0, i).trim(), pct: Number(p.slice(i + 1)) || 0 }; }).filter((x) => x.name);
+}
+
+function SplitForm({ space, onClose }) {
+  const [rows, setRows] = useState(parseSplit(space.settings?.split));
+  const total = rows.reduce((a, r) => a + (Number(r.pct) || 0), 0);
+  const set = (i, k, v) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
+  async function save(e) {
+    e.preventDefault();
+    const clean = rows.filter((r) => r.name.trim()).map((r) => `${r.name.trim().replace(/[:;]/g, ' ')}:${Number(r.pct) || 0}`).join(';');
+    await saveSetting(space, { split: clean || null });
+    onClose();
+  }
+  return (
+    <Sheet title="Foyda taqsimoti" onClose={onClose}>
+      <form onSubmit={save}>
+        {rows.map((r, i) => (
+          <div key={i} className="field-row split-row">
+            <label className="field"><span>Kimga</span><input value={r.name} onChange={(e) => set(i, 'name', e.target.value)} maxLength={40} /></label>
+            <label className="field"><span>Foiz</span><input inputMode="decimal" value={r.pct} onChange={(e) => set(i, 'pct', e.target.value)} /></label>
+            <button type="button" className="icon-btn small-x" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label="Olib tashlash">✕</button>
+          </div>
+        ))}
+        <button type="button" className="link-btn small" onClick={() => setRows([...rows, { name: '', pct: '' }])}>+ qator</button>
+        <p className={`small ${total === 100 ? 'muted' : 'error'}`}>Jami: {total}%{total !== 100 ? " (100% bo'lishi kerak)" : ''}</p>
+        <button className="btn wide" disabled={total !== 100}>Saqlash</button>
+      </form>
+    </Sheet>
+  );
+}
+
 const STATUS = { active: 'faol', paused: "to'xtatilgan", ended: 'tugagan' };
 const fee = (c) => (c.monthly_fee ? (c.currency === 'uzs' ? som(c.monthly_fee) : money(c.monthly_fee)) : '—');
 const left = (c) => (c.currency === 'uzs' ? som(c.left_orig) : money(c.left_orig));
@@ -43,6 +77,8 @@ function AgencyHome({ space }) {
   const [edit, setEdit] = useState(null);
   const [pay, setPay] = useState(null);
   const [adding, setAdding] = useState(null);
+  const [splitEdit, setSplitEdit] = useState(false);
+  const split = parseSplit(space.settings?.split);
   const [payDay, setPayDay] = useState(false);
 
   const load = useCallback(() => {
@@ -130,8 +166,13 @@ function AgencyHome({ space }) {
             <div className="money-line"><span>Tushum</span><b className="pos">{money(s.income, { sign: true })}</b></div>
             {(m?.by_client || []).filter((x) => x.amount > 0).map((x) => <div key={x.client_id} className="money-line sub"><span>{x.name}</span><span>{money(x.amount)}</span></div>)}
             <div className="money-line"><span>Xarajat</span><b>{s.expense ? money(-s.expense) : money(0)}</b></div>
-            {(m?.by_category || []).map((x) => <div key={x.category} className="money-line sub"><span>{x.category}</span><span>{money(-x.amount)}</span></div>)}
+            {(m?.by_category || []).filter((x) => x.category !== 'Dividend').map((x) => <div key={x.category} className="money-line sub"><span>{x.category}</span><span>{money(-x.amount)}</span></div>)}
             <div className="money-line total"><span>Foyda</span><b className={s.profit < 0 ? 'neg' : 'pos'}>{money(s.profit, { sign: true })}</b></div>
+            <div className="split-box">
+              <p className="group-label">Foyda taqsimoti <button className="link-btn small" onClick={() => setSplitEdit(true)}>tahrirlash</button></p>
+              {split.map((x, i) => <div key={i} className="money-line sub"><span>{x.name} · {x.pct}%</span><span>{s.profit > 0 ? money((s.profit * x.pct) / 100) : '—'}</span></div>)}
+              {s.dividend > 0 && <div className="money-line sub"><span>Dividend to'landi</span><span className="muted">{money(-s.dividend)}</span></div>}
+            </div>
             {s.income > 0 && <p className="muted small">Marja: {Math.round((s.profit / s.income) * 100)}%. Oldindan to'lov qaysi oy uchun bo'lsa, o'sha oy tushumiga kiradi; kassaga esa kelgan kuni qo'shiladi.</p>}
             {(m?.by_client || []).length > 0 && (
               <div className="client-profit">
@@ -163,6 +204,7 @@ function AgencyHome({ space }) {
 
       {edit && <ClientForm space={space} client={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />}
       {pay && <MoneyForm space={space} client={pay} clients={active} onClose={() => setPay(null)} onSaved={() => { setPay(null); reload(); }} />}
+      {splitEdit && <SplitForm space={space} onClose={() => setSplitEdit(false)} />}
       {adding && <MoneyForm space={space} kind={adding} clients={active} onClose={() => setAdding(null)} onSaved={() => { setAdding(null); reload(); }} />}
       {payDay && <PayDayForm space={space} onClose={() => { setPayDay(false); reload(); }} />}
     </>

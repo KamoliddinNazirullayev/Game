@@ -523,6 +523,41 @@ export const MIGRATIONS = [
       'CREATE INDEX IF NOT EXISTS items_parent ON lifeos.items (parent_id)',
     ],
   },
+  {
+    version: 13,
+    name: 'debts_planned',
+    statements: [
+      // Qarzlar (kim, qancha, qancha qoldi) va rejalashtirilgan to'lovlar. Qarz harakati kirim/xarajat hisoblanmaydi.
+      `CREATE TABLE IF NOT EXISTS lifeos.debts (
+        id SERIAL PRIMARY KEY,
+        space_id INT NOT NULL REFERENCES lifeos.spaces(id),
+        person TEXT NOT NULL,
+        direction TEXT NOT NULL CHECK (direction IN ('owe','lent')),
+        start_orig NUMERIC NOT NULL DEFAULT 0 CHECK (start_orig >= 0),
+        currency TEXT NOT NULL DEFAULT 'uzs' CHECK (currency IN ('usd','uzs')),
+        note TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        archived_at TIMESTAMPTZ
+      )`,
+      `CREATE TABLE IF NOT EXISTS lifeos.planned (
+        id SERIAL PRIMARY KEY,
+        space_id INT NOT NULL REFERENCES lifeos.spaces(id),
+        title TEXT NOT NULL,
+        amount_orig NUMERIC CHECK (amount_orig IS NULL OR amount_orig > 0),
+        currency TEXT NOT NULL DEFAULT 'uzs' CHECK (currency IN ('usd','uzs')),
+        category TEXT,
+        due_day DATE,
+        done_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        archived_at TIMESTAMPTZ
+      )`,
+      'ALTER TABLE lifeos.money_entries DROP CONSTRAINT IF EXISTS money_entries_kind_check',
+      "ALTER TABLE lifeos.money_entries ADD CONSTRAINT money_entries_kind_check CHECK (kind IN ('income','expense','transfer_in','transfer_out','debt_in','debt_out'))",
+      'ALTER TABLE lifeos.money_entries ADD COLUMN IF NOT EXISTS debt_id INT REFERENCES lifeos.debts(id)',
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;
