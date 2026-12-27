@@ -10,7 +10,7 @@ const CHECK = <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"
 const BIG = 30; // daqiqa: shundan katta ish "katta ish" hisoblanadi
 
 /** Eng muhim ish: rejada belgilangan asosiy ish, bo'lmasa eng yuqori ustuvor va eng katta ish. */
-function pickMain(tasks, plan) {
+export function pickMain(tasks, plan) {
   const open = tasks.filter((t) => t.status !== 'done');
   const mit = (plan?.items || []).find((i) => i.is_mit && i.status !== 'done');
   if (mit) return open.find((t) => t.id === mit.id) || mit;
@@ -182,7 +182,7 @@ export default function TodayHub() {
   );
 }
 
-function MainCard({ task: t, space, canPick, onPick, onChanged }) {
+export function MainCard({ task: t, space, canPick, onPick, onChanged }) {
   const timer = useTimer();
   const running = timer?.task_id === t.id;
   const elapsed = useElapsed(running ? timer.started_at : null);
