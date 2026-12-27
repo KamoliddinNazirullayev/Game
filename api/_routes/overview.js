@@ -15,6 +15,8 @@ export const AUTO_SOURCES = {
   instagram: 'Instagram obunachilari',
 };
 
+const usd = (v) => `$${Math.round(v).toLocaleString('en-US').replace(/,/g, ' ')}`;
+
 function prevMonth(month) {
   const [y, m] = month.split('-').map(Number);
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
@@ -115,12 +117,75 @@ export default async function overview(req, res, [part]) {
   };
   const planRate = await plan(addDays(day, -27), addDays(day, 1));
   const planWeek = await plan(addDays(day, -6), addDays(day, 1));
+  const planPrevWeek = await plan(addDays(day, -13), addDays(day, -6));
+
+  // Oylik maqsad va oy oxiri prognozi. Prognoz faqat 7-kundan keyin va bu oy yozuv bo'lsa.
+  const fs = finance?.settings || {};
+  const target = Number(fs.profit_target) || null;
+  const dayNum = Number(day.slice(8, 10));
+  const [y, mo] = month.split('-').map(Number);
+  const daysInMonth = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  const [{ n: monthEntries }] = await query(
+    "SELECT COUNT(*)::int AS n FROM lifeos.money_entries m JOIN lifeos.spaces s ON s.id = m.space_id WHERE m.voided_at IS NULL AND s.grp = 'ish' AND m.kind IN ('income','expense') AND m.day >= $1 AND m.day < $2",
+    monthRange(month),
+  );
+  const forecast = dayNum >= 7 && monthEntries > 0 ? Math.round((profit / dayNum) * daysInMonth) : null;
+
+  // Kutilayotgan pul: faol mijozlar, kechikkanlar va keyingi 30 kun
+  const expected = await query(
+    `SELECT c.id, c.name, c.monthly_fee::float AS amount, c.next_payment::text AS day, s.key AS space_key, s.name AS space_name, s.color, s.icon
+     FROM lifeos.clients c JOIN lifeos.spaces s ON s.id = c.space_id
+     WHERE c.archived_at IS NULL AND c.status = 'active' AND c.next_payment IS NOT NULL AND c.next_payment <= $1 AND s.archived_at IS NULL
+     ORDER BY c.next_payment, c.id`,
+    [addDays(day, 30)],
+  );
+  for (const e of expected) e.late = e.day < day;
+
+  // Pul necha oyga yetadi: oxirgi 3 to'liq oydagi shaxsiy xarajat o'rtachasi (o'tkazmalar kirmaydi), bo'lmasa qo'lda kiritilgani
+  let spend = null, spendSource = null;
+  if (finance) {
+    const [r] = await query(
+      `SELECT COUNT(DISTINCT to_char(day, 'YYYY-MM'))::int AS months, COALESCE(SUM(amount), 0)::float AS total
+       FROM lifeos.money_entries WHERE voided_at IS NULL AND space_id = $1 AND kind = 'expense' AND day >= $2 AND day < $3`,
+      [finance.id, monthRange(prevMonth(prevMonth(prevMonth(month))))[0], monthRange(month)[0]],
+    );
+    if (r.months > 0 && r.total > 0) { spend = Math.round(r.total / r.months); spendSource = `oxirgi ${r.months} oy o'rtachasi`; }
+    else if (Number(fs.monthly_spend) > 0) { spend = Number(fs.monthly_spend); spendSource = "siz kiritgan"; }
+  }
+  const runway = spend && balance !== null ? Math.max(0, Math.round((balance / spend) * 10) / 10) : null;
+
+  // Vaqt qayerga ketyapti: bu oy har loyihada yopilgan ishlar va yozilgan vaqt
+  const [doneRows, timeRows] = await Promise.all([
+    query(
+      `SELECT space_id, COUNT(*)::int AS n FROM lifeos.tasks
+       WHERE space_id IS NOT NULL AND status = 'done' AND completed_at >= $1::date AND completed_at < $2::date GROUP BY space_id`,
+      monthRange(month),
+    ),
+    query(
+      `SELECT t.space_id, SUM(e.minutes)::int AS minutes FROM lifeos.time_entries e JOIN lifeos.tasks t ON t.id = e.task_id
+       WHERE t.space_id IS NOT NULL AND e.day >= $1 AND e.day < $2 GROUP BY t.space_id`,
+      monthRange(month),
+    ),
+  ]);
+  const dn = idx(doneRows), tm = idx(timeRows);
+  for (const p of projects) {
+    p.done_month = dn[p.id]?.n || 0;
+    p.minutes_month = tm[p.id]?.minutes || 0;
+  }
+  if (target && forecast !== null && forecast < target) attention.unshift({ space: finance?.key || 'all', level: 'warn', text: `Shu sur'atda oy oxiri ${usd(forecast)}, maqsaddan ${usd(target - forecast)} kam` });
+  if (runway !== null && runway < 3) attention.unshift({ space: finance.key, level: runway < 1.5 ? 'bad' : 'warn', text: runway === 0 ? 'Shaxsiy qoldiq tugagan' : `Shaxsiy pul ${String(runway).replace('.', ',')} oyga yetadi` });
+  const [{ n: anyMoney }] = await query('SELECT COUNT(*)::int AS n FROM lifeos.money_entries WHERE voided_at IS NULL');
+  const [{ n: anyClients }] = await query("SELECT COUNT(*)::int AS n FROM lifeos.clients WHERE archived_at IS NULL");
 
   const goals = await goalsWithAuto(spaces, sum);
   return res.status(200).json({
     today: day, month, profit, profit_prev: profitPrev, balance,
     transferred: finance ? (sum[finance.id]?.transfer_out || 0) : 0,
-    plan_rate: planRate, plan_week: planWeek,
+    plan_rate: planRate, plan_week: planWeek, plan_prev_week: planPrevWeek,
+    target, forecast, day_num: dayNum, days_in_month: daysInMonth,
+    expected, spend, spend_source: spendSource, runway,
+    finance_id: finance?.id || null, finance_key: finance?.key || null,
+    has_data: { money: anyMoney > 0, clients: anyClients > 0, goals: goals.length > 0 },
     projects, attention, goals,
   });
 }

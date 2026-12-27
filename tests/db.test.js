@@ -867,6 +867,16 @@ test('DB', { skip }, async (t) => {
     assert.ok(list.some((x) => x.id === task.id));
     const ov = (await call('overview', { headers: h })).body;
     assert.ok(ov.attention.some((a) => a.space === 'daraja'), 'reklama ulushi 40% dan oshdi');
+    assert.equal(ov.runway, null, "oylik xarajat yo'q: prognoz yo'q");
+    assert.ok(Array.isArray(ov.expected));
+    // Maqsad va oylik xarajat Finance sozlamasida; qoldiq 0 bo'lsa pul tugagan deb ogohlantiradi
+    await call(`spaces/${fin.id}`, { method: 'PATCH', headers: h, body: { settings: { profit_target: 5000, monthly_spend: 500 } } });
+    const ov2 = (await call('overview', { headers: h })).body;
+    assert.equal(ov2.target, 5000);
+    assert.equal(ov2.spend, 500);
+    assert.equal(ov2.runway, 0);
+    assert.ok(ov2.attention.some((a) => a.text === 'Shaxsiy qoldiq tugagan'));
+    assert.ok(ov2.projects.every((p) => typeof p.done_month === 'number' && typeof p.minutes_month === 'number'));
     const st = (await call('items', { headers: h, query: { space_id: String(spaces.find((s) => s.key === 'learning').id), kind: 'stage' } })).body.items;
     assert.equal(st.length, 6);
     await call(`tasks/${task.id}`, { method: 'DELETE', headers: h });
