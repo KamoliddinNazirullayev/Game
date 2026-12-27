@@ -16,7 +16,7 @@ import Basic from './space/Basic.jsx';
 
 const PAGES = { agency: Agency, product: Product, content: Content, launch: Launch, finance: Finance, habits: HabitsSpace, goals: GoalsSpace, family: Family, tools: Tools, learning: Learning, basic: Basic };
 
-export default function SpacePage({ spaceKey }) {
+export default function SpacePage({ spaceKey, sub }) {
   const spaces = useSpaces();
   const [editing, setEditing] = useState(false);
   const space = (spaces || []).find((s) => s.key === spaceKey)
@@ -27,7 +27,7 @@ export default function SpacePage({ spaceKey }) {
   return (
     <div className="hub space-page" style={{ '--c': space.color }}>
       <button className="icon-btn space-edit" onClick={() => setEditing(true)} aria-label="Bo'limni tahrirlash" title="Bo'limni tahrirlash">✎</button>
-      <Page space={space} />
+      <Page space={space} sub={sub} />
       {editing && <SpaceEdit space={space} onClose={() => setEditing(false)} />}
     </div>
   );

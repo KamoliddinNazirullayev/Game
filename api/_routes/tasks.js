@@ -11,7 +11,7 @@ export const KINDS = ['outcome', 'maintenance'];
 
 export const TASK_SELECT = `
   SELECT t.id, t.title, t.description, t.priority, t.due_date, t.estimate_min, t.status, t.kind, t.completed_at, t.created_at,
-    t.postponed_count, t.last_postponed_at, t.space_id, sp.key AS space_key, sp.name AS space_name, sp.color AS space_color, sp.icon AS space_icon, t.item_id,
+    t.postponed_count, t.last_postponed_at, t.space_id, sp.key AS space_key, sp.name AS space_name, sp.color AS space_color, sp.icon AS space_icon, t.item_id, t.client_id, cl.name AS client_name,
     t.area_id, a.key AS area_key, a.name AS area_name,
     t.goal_id, g.title AS goal_title, g.is_focus AS goal_is_focus, t.project_id, p.title AS project_title, p.outcome AS project_outcome,
     (SELECT COALESCE(SUM(minutes), 0)::int FROM lifeos.time_entries e WHERE e.task_id = t.id) AS spent_min
@@ -20,11 +20,12 @@ export const TASK_SELECT = `
   LEFT JOIN lifeos.goals g ON g.id = t.goal_id
   LEFT JOIN lifeos.projects p ON p.id = t.project_id
   LEFT JOIN lifeos.spaces sp ON sp.id = t.space_id
+  LEFT JOIN lifeos.clients cl ON cl.id = t.client_id
   WHERE t.archived_at IS NULL`;
 
 const OPEN = `t.status IN ('inbox','planned','in_progress')`;
 
-export async function listTasks({ view = 'open', day, areaId, goalId, projectId, spaceId, itemId, q }) {
+export async function listTasks({ view = 'open', day, areaId, goalId, projectId, spaceId, itemId, clientId, q }) {
   const params = [];
   const add = (v) => { params.push(v); return `$${params.length}`; };
   let where = '';
@@ -44,6 +45,8 @@ export async function listTasks({ view = 'open', day, areaId, goalId, projectId,
   else if (spaceId) where += ` AND t.space_id = ${add(spaceId)}`;
   if (itemId === 'none') where += ' AND t.item_id IS NULL';
   else if (itemId) where += ` AND t.item_id = ${add(itemId)}`;
+  if (clientId === 'none') where += ' AND t.client_id IS NULL';
+  else if (clientId) where += ` AND t.client_id = ${add(clientId)}`;
   if (q) {
     const p = add(`%${q}%`);
     where += ` AND (t.title ILIKE ${p} OR t.description ILIKE ${p})`;
@@ -104,6 +107,14 @@ async function readFields(body, current) {
     }
   }
   if (has('item_id')) f.item_id = body.item_id ? int(body.item_id, 1, 1e9) : null;
+  if (has('client_id')) {
+    f.client_id = body.client_id ? int(body.client_id, 1, 1e9) : null;
+    if (f.client_id) {
+      const [c] = await query('SELECT space_id FROM lifeos.clients WHERE id = $1', [f.client_id]);
+      if (!c) throw new HttpError(400, 'Loyiha topilmadi');
+      if (!f.space_id) f.space_id = c.space_id;
+    }
+  }
   if ('status' in body) f.status = oneOf(body.status, STATUSES);
   return f;
 }
@@ -123,6 +134,7 @@ export default async function tasks(req, res, [idPart]) {
         projectId: req.query.project_id ? int(req.query.project_id, 1, 1e9) : undefined,
         spaceId: req.query.space_id === 'none' ? 'none' : req.query.space_id ? int(req.query.space_id, 1, 1e9) : undefined,
         itemId: req.query.item_id === 'none' ? 'none' : req.query.item_id ? int(req.query.item_id, 1, 1e9) : undefined,
+        clientId: req.query.client_id === 'none' ? 'none' : req.query.client_id ? int(req.query.client_id, 1, 1e9) : undefined,
         q: req.query.q ? String(req.query.q).trim().slice(0, 100) : undefined,
       });
       return res.status(200).json({ tasks: rows, today: day });
@@ -132,9 +144,9 @@ export default async function tasks(req, res, [idPart]) {
       // Muddat berilgan vazifa rejalashtirilgan, aks holda inbox'ga tushadi
       const status = f.status || (f.due_date ? 'planned' : 'inbox');
       const [row] = await query(
-        `INSERT INTO lifeos.tasks (title, description, priority, due_date, estimate_min, area_id, goal_id, project_id, status, completed_at, kind, space_id, item_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $9 = 'done' THEN now() END, $10, $11, $12) RETURNING id`,
-        [f.title, f.description, f.priority, f.due_date, f.estimate_min, f.area_id, f.goal_id, f.project_id, status, f.kind, f.space_id, f.item_id],
+        `INSERT INTO lifeos.tasks (title, description, priority, due_date, estimate_min, area_id, goal_id, project_id, status, completed_at, kind, space_id, item_id, client_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9, CASE WHEN $9 = 'done' THEN now() END, $10, $11, $12, $13) RETURNING id`,
+        [f.title, f.description, f.priority, f.due_date, f.estimate_min, f.area_id, f.goal_id, f.project_id, status, f.kind, f.space_id, f.item_id, f.client_id],
       );
       return res.status(201).json({ task: await getTask(row.id) });
     }

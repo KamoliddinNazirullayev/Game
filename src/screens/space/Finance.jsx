@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api.js';
 import { localToday } from '../../format.js';
 import { useSpaces, money, changed } from '../../spaces.js';
-import { SpaceHead, Panel, Kpi, EntryList, MoneyForm, SpaceChip } from '../../components/ui.jsx';
+import { SpaceHead, Panel, Kpi, EntryList, MoneyForm, SpaceChip, CashLines, AmountFields } from '../../components/ui.jsx';
 import Sheet from '../../components/Sheet.jsx';
 import { saveSetting } from '../SpacePage.jsx';
 
@@ -64,6 +64,9 @@ export default function Finance({ space }) {
               ))}
             </ul>
           </Panel>
+          <Panel title="Kassa" right="naqd va naqdsiz, $ va so'm">
+            <CashLines cash={d?.cash} />
+          </Panel>
           <Panel title="Oxirgi yozuvlar">
             {d?.entries?.length ? <EntryList entries={d.entries.slice(0, 10)} onChanged={reload} /> : <p className="muted small">Hali yozuv yo'q.</p>}
           </Panel>
@@ -77,14 +80,16 @@ export default function Finance({ space }) {
 }
 
 function TransferForm({ finance, projects, dir, onClose, onSaved }) {
-  const [f, setF] = useState({ project: String(projects[0]?.id || ''), amount: '', note: '', day: localToday() });
+  const [f, setF] = useState({ project: String(projects[0]?.id || ''), amount: '', note: '', day: localToday(), currency: 'usd', method: 'bank', rate: '' });
+  const [rate, setRate] = useState('');
+  useEffect(() => { api('money?month=' + localToday().slice(0, 7)).then((d) => d.rate && setRate(String(d.rate))).catch(() => {}); }, []);
   const [error, setError] = useState('');
   async function save(e) {
     e.preventDefault();
     setError('');
     const pid = Number(f.project);
     try {
-      await api('money/transfer', { method: 'POST', body: { from_space_id: dir === 'out' ? finance.id : pid, to_space_id: dir === 'out' ? pid : finance.id, amount: f.amount, note: f.note, day: f.day } });
+      await api('money/transfer', { method: 'POST', body: { from_space_id: dir === 'out' ? finance.id : pid, to_space_id: dir === 'out' ? pid : finance.id, amount: f.amount, currency: f.currency, method: f.method, rate: f.currency === 'uzs' ? f.rate : undefined, note: f.note, day: f.day } });
       onSaved();
     } catch (err) { setError(err.message); }
   }
@@ -94,10 +99,8 @@ function TransferForm({ finance, projects, dir, onClose, onSaved }) {
         <div className="chips">
           {projects.map((p) => <button type="button" key={p.id} className={`chip ${f.project === String(p.id) ? 'on' : ''}`} onClick={() => setF({ ...f, project: String(p.id) })}>{p.name}</button>)}
         </div>
-        <div className="field-row">
-          <label className="field"><span>Summa ($)</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} required autoFocus /></label>
-          <label className="field"><span>Sana</span><input type="date" value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} /></label>
-        </div>
+        <AmountFields f={f} setF={setF} rate={rate} />
+        <label className="field"><span>Sana</span><input type="date" value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} /></label>
         <label className="field"><span>Nima uchun</span><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={dir === 'out' ? 'Masalan: reklama boshlash uchun' : 'Masalan: dekabr foydasi'} maxLength={300} /></label>
         <p className="muted small">{dir === 'out' ? "Finance'da chiqim, loyihada kirim bo'lib yoziladi." : "Loyihada chiqim, Finance'da kirim bo'lib yoziladi."} Loyiha foydasiga ta'sir qilmaydi.</p>
         {error && <p className="error">{error}</p>}
@@ -118,7 +121,7 @@ function OpeningForm({ space, onClose }) {
     <Sheet title="Boshlang'ich qoldiq" onClose={onClose}>
       <form onSubmit={save}>
         <label className="field"><span>Yozuvlardan oldin qo'lingizda qancha pul bor edi ($)</span><input inputMode="decimal" value={v} onChange={(e) => setV(e.target.value)} autoFocus /></label>
-        <p className="muted small">Qoldiq = boshlang'ich qoldiq + barcha kirimlar − barcha chiqimlar.</p>
+        <p className="muted small">Qoldiq = boshlang'ich qoldiq + barcha kirimlar − barcha chiqimlar. So'mdagi yozuvlar yozilgan kundagi kurs bilan dollarda hisoblanadi.</p>
         <button className="btn wide">Saqlash</button>
       </form>
     </Sheet>

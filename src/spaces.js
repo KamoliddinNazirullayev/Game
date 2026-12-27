@@ -71,3 +71,16 @@ export function monthName(month) {
   const [y, m] = month.split('-').map(Number);
   return `${names[m - 1]} ${y}`;
 }
+
+export const CURRENCY_LABEL = { usd: '$', uzs: "so'm" };
+export const METHOD_LABEL = { cash: 'naqd', bank: 'naqdsiz' };
+
+/** So'm: 1 500 000 so'm */
+export function som(v) {
+  return `${Math.round(Number(v) || 0).toLocaleString('ru-RU').replace(/\u00a0/g, ' ')} so'm`;
+}
+
+/** Asl valyutadagi summa. */
+export function amountText(v, currency, opts) {
+  return currency === 'uzs' ? (opts?.sign && v > 0 ? '+' : '') + som(v) : money(v, opts);
+}

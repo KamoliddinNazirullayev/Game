@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../api.js';
-import { money, monthName, num, useSpaces, reloadSpaces } from '../spaces.js';
+import { money, monthName, num, useSpaces, reloadSpaces, som } from '../spaces.js';
 import { minutesLabel } from '../format.js';
 import { MainCard, pickMain } from './TodayHub.jsx';
 import Sheet from '../components/Sheet.jsx';
@@ -166,11 +166,11 @@ export default function Overview() {
             ) : (
               <ul className="expected">
                 {d.expected.map((e) => (
-                  <li key={e.id}><a href={`#/s/${e.space_key}`}>
+                  <li key={e.id}><a href={`#/s/${e.space_key}/${e.id}`}>
                     <SpaceChip space={{ color: e.color, icon: e.icon, name: e.space_name }} size={20} />
                     <span className="grow">{e.name}</span>
                     <span className={`small ${e.late ? 'neg' : 'muted'}`}>{shortDay(e.day, d.today)}</span>
-                    <b>{e.amount ? money(e.amount) : '—'}</b>
+                    <b title={e.currency === 'uzs' && e.amount ? `≈ ${money(e.amount)}` : undefined}>{e.amount_orig ? (e.currency === 'uzs' ? som(e.amount_orig) : money(e.amount_orig)) : '—'}</b>
                   </a></li>
                 ))}
               </ul>

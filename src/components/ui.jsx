@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, haptic, confirmAction } from '../api.js';
 import { localToday, addDaysLocal, shortDate } from '../format.js';
-import { useSpaces, parseQuick, changed, money, suffix, KIND_LABEL } from '../spaces.js';
+import { useSpaces, parseQuick, changed, money, suffix, KIND_LABEL, som, METHOD_LABEL } from '../spaces.js';
 import TaskRow from './TaskRow.jsx';
 import TaskForm from './TaskForm.jsx';
 import Sheet from './Sheet.jsx';
@@ -81,7 +81,7 @@ export function AddLine({ placeholder, onSubmit, hint, autoFocus }) {
 }
 
 /** Vazifa qo'shish: matndan teg (#bo'lim), vaqt (10 daq, 2 soat) va kun (bugun, ertaga) ajratiladi. */
-export function useAddTask({ spaceId, defaultWhen = null, itemId } = {}) {
+export function useAddTask({ spaceId, defaultWhen = null, itemId, clientId } = {}) {
   const spaces = useSpaces();
   return useCallback(async (line) => {
     const p = parseQuick(line, spaces);
@@ -90,11 +90,11 @@ export function useAddTask({ spaceId, defaultWhen = null, itemId } = {}) {
     const due = when === 'today' ? localToday() : when === 'tomorrow' ? addDaysLocal(localToday(), 1) : null;
     const r = await api('tasks', {
       method: 'POST',
-      body: { title: p.title, due_date: due, estimate_min: p.estimate_min, space_id: p.space?.id || spaceId || null, item_id: itemId && itemId !== 'none' ? itemId : null },
+      body: { title: p.title, due_date: due, estimate_min: p.estimate_min, space_id: p.space?.id || spaceId || null, item_id: itemId && itemId !== 'none' ? itemId : null, client_id: clientId && clientId !== 'none' ? clientId : null },
     });
     changed();
     return r.task;
-  }, [spaces, spaceId, defaultWhen, itemId]);
+  }, [spaces, spaceId, defaultWhen, itemId, clientId]);
 }
 
 /** Vazifalar ro'yxati + tahrirlash oynasi. */
@@ -118,23 +118,24 @@ export function TaskList({ tasks, today, onChanged, showSpace = false, empty }) 
 }
 
 /** Bo'limning ochiq vazifalari (qo'shish maydoni bilan). */
-export function SpaceTasks({ space, itemId, title = 'Vazifalar', limit, placeholder, showDone = true, bare = false }) {
+export function SpaceTasks({ space, itemId, clientId, title = 'Vazifalar', limit, placeholder, showDone = true, bare = false, onChanged }) {
   const [tasks, setTasks] = useState(null);
   const [done, setDone] = useState(null);
   const [today, setToday] = useState(localToday());
-  const q = `space_id=${space.id}${itemId ? `&item_id=${itemId}` : ''}`;
+  const q = `space_id=${space.id}${itemId ? `&item_id=${itemId}` : ''}${clientId ? `&client_id=${clientId}` : ''}`;
   const load = useCallback(() => {
     api(`tasks?view=open&${q}`).then((d) => { setTasks(d.tasks); setToday(d.today); }).catch(() => setTasks([]));
     if (showDone) api(`tasks?view=done&${q}`).then((d) => setDone(d.tasks.slice(0, 3))).catch(() => {});
   }, [q, showDone]);
   useEffect(() => { load(); }, [load]);
-  const add = useAddTask({ spaceId: space.id, itemId });
+  const add = useAddTask({ spaceId: space.id, itemId, clientId });
+  const reload = () => { load(); onChanged?.(); };
   const shown = limit ? (tasks || []).slice(0, limit) : tasks;
   const body = (
     <>
-      <AddLine placeholder={placeholder || `${space.name} uchun yangi vazifa…`} onSubmit={async (v) => { await add(v); load(); }} />
-      <TaskList tasks={shown} today={today} onChanged={load} empty="Ochiq vazifa yo'q." />
-      {done?.length > 0 && <TaskList tasks={done} today={today} onChanged={load} />}
+      <AddLine placeholder={placeholder || `${space.name} uchun yangi vazifa…`} onSubmit={async (v) => { await add(v); reload(); }} />
+      <TaskList tasks={shown} today={today} onChanged={reload} empty="Ochiq vazifa yo'q." />
+      {done?.length > 0 && <TaskList tasks={done} today={today} onChanged={reload} />}
     </>
   );
   if (bare) return body;
@@ -182,10 +183,13 @@ export function EntryList({ entries, onChanged, showSpace = false }) {
         return (
           <li key={e.id}>
             <span className="grow">
-              {e.note || e.category || KIND_TEXT[e.kind]}{peer && <span className="muted"> · {peer}</span>}{showSpace && <span className="muted"> · {e.space_name}</span>}
-              <span className="muted small"> · {shortDate(e.day)}{e.qty ? ` · ${e.qty} ta` : ''}</span>
+              {e.client_name || e.note || e.category || KIND_TEXT[e.kind]}{peer && <span className="muted"> · {peer}</span>}{showSpace && <span className="muted"> · {e.space_name}</span>}
+              <span className="muted small"> · {shortDate(e.day)}{e.client_name && e.period && e.period !== String(e.day).slice(0, 7) ? ` · ${monthShort(e.period)} uchun` : ''}{e.client_name && e.note ? ` · ${e.note}` : ''}{!e.client_name && e.category && e.note ? ` · ${e.category}` : ''}{e.qty ? ` · ${e.qty} ta` : ''} · {METHOD_LABEL[e.method] || 'naqdsiz'}</span>
             </span>
-            <b className={e.kind === 'income' ? 'pos' : e.kind.startsWith('transfer') ? 'muted' : ''}>{plus ? '+' : '\u2212'}{money(e.amount).replace('\u2212', '')}</b>
+            <span className="entry-amt">
+              <b className={e.kind === 'income' ? 'pos' : e.kind.startsWith('transfer') ? 'muted' : ''}>{plus ? '+' : '\u2212'}{e.currency === 'uzs' ? som(e.amount_orig) : money(e.amount).replace('\u2212', '')}</b>
+              {e.currency === 'uzs' && <span className="muted small">≈ {money(e.amount)}</span>}
+            </span>
             <button className="icon-btn small-x" onClick={() => remove(e)} aria-label="Bekor qilish">✕</button>
           </li>
         );
@@ -194,33 +198,102 @@ export function EntryList({ entries, onChanged, showSpace = false }) {
   );
 }
 
-export function MoneyForm({ space, kind: initKind = 'income', product = false, onClose, onSaved }) {
-  const [f, setF] = useState({ kind: initKind, amount: '', category: '', note: '', qty: '', day: localToday() });
+const MONTHS_SHORT = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+export function monthShort(period) {
+  const [, m] = String(period).split('-').map(Number);
+  return MONTHS_SHORT[m - 1] || period;
+}
+function shiftMonth(month, k) {
+  const [y, m] = month.split('-').map(Number);
+  const t = y * 12 + (m - 1) + k;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
+}
+
+/** Valyuta ($ / so'm), usul (naqd / naqdsiz) va so'mda kurs. */
+export function AmountFields({ f, setF, rate, label = 'Summa' }) {
+  const usd = f.currency === 'uzs' && Number(f.rate) > 0 && Number(f.amount) > 0 ? Number(f.amount) / Number(f.rate) : null;
+  return (
+    <>
+      <div className="row gap amount-segs">
+        <div className="seg" role="group" aria-label="Valyuta">
+          {[['usd', '$ dollar'], ['uzs', "so'm"]].map(([k, l]) => <button type="button" key={k} className={f.currency === k ? 'on' : ''} onClick={() => setF({ ...f, currency: k, rate: k === 'uzs' ? (f.rate || rate || '') : f.rate })}>{l}</button>)}
+        </div>
+        <div className="seg" role="group" aria-label="Usul">
+          {[['cash', 'Naqd'], ['bank', 'Naqdsiz']].map(([k, l]) => <button type="button" key={k} className={f.method === k ? 'on' : ''} onClick={() => setF({ ...f, method: k })}>{l}</button>)}
+        </div>
+      </div>
+      <div className="field-row">
+        <label className="field"><span>{label} ({f.currency === 'uzs' ? "so'm" : '$'})</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/\s/g, '') })} required autoFocus /></label>
+        {f.currency === 'uzs' && <label className="field"><span>Kurs: 1 $ = … so'm</span><input inputMode="decimal" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value.replace(/\s/g, '') })} required /></label>}
+      </div>
+      {usd !== null && <p className="muted small">≈ {money(usd)}. Hisobotlarda shu kurs bilan dollarga aylantiriladi, keyin kurs o'zgarsa ham eski summa o'zgarmaydi.</p>}
+    </>
+  );
+}
+
+export function MoneyForm({ space, kind: initKind = 'income', product = false, clients, client, onClose, onSaved }) {
+  const thisMonth = localToday().slice(0, 7);
+  const [rate, setRate] = useState('');
+  const [f, setF] = useState({
+    kind: initKind, amount: client ? String(client.left_orig || client.monthly_fee || '') : '', category: client ? "Mijoz to'lovi" : '', note: '', qty: '', day: localToday(),
+    currency: client?.currency || 'usd', method: client?.method || 'bank', rate: '',
+    client_id: client ? String(client.id) : '', period: client?.due_period || thisMonth,
+  });
   const [error, setError] = useState('');
+  useEffect(() => {
+    api('money?month=' + thisMonth).then((d) => { if (d.rate) { setRate(String(d.rate)); setF((x) => (x.currency === 'uzs' && !x.rate ? { ...x, rate: String(d.rate) } : x)); } }).catch(() => {});
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
-  const cats = f.kind === 'income' ? (product ? ['Sotuv'] : ["Mijoz to'lovi", 'Boshqa']) : ['Reklama', 'Xodim', 'Servislar', 'Kreativ', 'Boshqa'];
+  const agency = !!clients;
+  const personal = space.kind === 'finance';
+  const cats = f.kind === 'income'
+    ? (product ? ['Sotuv'] : personal ? ['Maosh', 'Dividend', 'Boshqa'] : ["Mijoz to'lovi", 'Bir martalik ish', 'Boshqa'])
+    : (personal ? ['Uy', 'Ovqat', 'Transport', "Sog'liq", "O'qish", 'Oila', 'Boshqa'] : ['Reklama', 'Xodim', 'Servislar', 'Kreativ', 'Ofis', 'Soliq', 'Boshqa']);
   async function save(e) {
     e.preventDefault();
     setError('');
     try {
-      await api('money', { method: 'POST', body: { space_id: space.id, ...f, qty: f.qty ? Number(f.qty) : null } });
+      const body = { space_id: space.id, kind: f.kind, amount: f.amount, currency: f.currency, method: f.method, rate: f.currency === 'uzs' ? f.rate : undefined, category: f.category, note: f.note, day: f.day, qty: f.qty ? Number(f.qty) : null };
+      if (f.kind === 'income' && f.client_id) { body.client_id = Number(f.client_id); body.period = f.period; }
+      await api('money', { method: 'POST', body });
       onSaved();
     } catch (err) {
       setError(err.message);
     }
   }
+  const pickClient = (id) => {
+    const c = (clients || []).find((x) => String(x.id) === id);
+    setF({ ...f, client_id: id, category: id ? "Mijoz to'lovi" : f.category, currency: c?.currency || f.currency, method: c?.method || f.method, amount: c ? String(c.left_orig || c.monthly_fee || '') : f.amount, rate: (c?.currency || f.currency) === 'uzs' ? (f.rate || rate) : f.rate, period: c?.due_period || f.period });
+  };
   return (
-    <Sheet title={`${space.name}: pul yozuvi`} onClose={onClose}>
+    <Sheet title={client ? `${client.name}: to'lov qabul qilish` : `${space.name}: pul yozuvi`} onClose={onClose}>
       <form onSubmit={save}>
-        <div className="seg wide-seg" role="tablist">
-          {[['income', 'Tushum'], ['expense', 'Xarajat']].map(([k, l]) => (
-            <button type="button" key={k} className={f.kind === k ? 'on' : ''} onClick={() => setF({ ...f, kind: k, category: '' })}>{l}</button>
-          ))}
-        </div>
-        <label className="field"><span>Summa ($)</span><input inputMode="decimal" value={f.amount} onChange={set('amount')} autoFocus required /></label>
-        <div className="chips">
-          {cats.map((c) => <button type="button" key={c} className={`chip ${f.category === c ? 'on' : ''}`} onClick={() => setF({ ...f, category: c })}>{c}</button>)}
-        </div>
+        {!client && (
+          <div className="seg wide-seg" role="tablist">
+            {[['income', 'Tushum'], ['expense', 'Xarajat']].map(([k, l]) => (
+              <button type="button" key={k} className={f.kind === k ? 'on' : ''} onClick={() => setF({ ...f, kind: k, category: '', client_id: '' })}>{l}</button>
+            ))}
+          </div>
+        )}
+        {agency && f.kind === 'income' && !client && (
+          <label className="field"><span>Loyiha</span>
+            <select value={f.client_id} onChange={(e) => pickClient(e.target.value)}>
+              <option value="">Loyihasiz tushum</option>
+              {clients.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
+          </label>
+        )}
+        <AmountFields f={f} setF={setF} rate={rate} />
+        {f.kind === 'income' && f.client_id && (
+          <div className="chips" aria-label="Qaysi oy uchun">
+            {[-1, 0, 1].map((k) => { const m = shiftMonth(thisMonth, k); return <button type="button" key={m} className={`chip ${f.period === m ? 'on' : ''}`} onClick={() => setF({ ...f, period: m })}>{monthShort(m)} uchun</button>; })}
+          </div>
+        )}
+        {!f.client_id && (
+          <div className="chips">
+            {cats.map((c) => <button type="button" key={c} className={`chip ${f.category === c ? 'on' : ''}`} onClick={() => setF({ ...f, category: c })}>{c}</button>)}
+          </div>
+        )}
         {product && f.kind === 'income' && <label className="field"><span>Nechta sotuv</span><input inputMode="numeric" value={f.qty} onChange={set('qty')} /></label>}
         <div className="field-row">
           <label className="field"><span>Izoh</span><input value={f.note} onChange={set('note')} maxLength={300} /></label>
@@ -270,5 +343,20 @@ export function ItemList({ space, kind, title, placeholder, right, render, extra
         </ul>
       )}
     </Panel>
+  );
+}
+
+/** Kassa: valyuta va usul bo'yicha qoldiq (naqd $, naqdsiz $, naqd so'm, naqdsiz so'm). */
+export function CashLines({ cash }) {
+  if (!cash?.length) return <p className="muted small">Hali pul yozuvi yo'q.</p>;
+  return (
+    <div className="cash-grid">
+      {cash.map((c) => (
+        <div key={`${c.currency}-${c.method}`} className="cash-cell">
+          <span className="muted small">{c.method === 'cash' ? 'Naqd' : 'Naqdsiz'} {c.currency === 'uzs' ? "so'm" : 'dollar'}</span>
+          <b className={c.balance < 0 ? 'neg' : ''}>{c.currency === 'uzs' ? som(c.balance) : money(c.balance)}</b>
+        </div>
+      ))}
+    </div>
   );
 }
