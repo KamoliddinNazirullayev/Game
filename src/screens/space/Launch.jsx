@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, haptic, confirmAction } from '../../api.js';
-import { SpaceHead, Panel, SpaceTasks, MoneyPanel, AddLine, ItemList } from '../../components/ui.jsx';
+import { SpaceHead, Panel, SpaceTasks, MoneyPanel, ItemList, TaskList } from '../../components/ui.jsx';
 import Sheet from '../../components/Sheet.jsx';
 
-/** Epizod holatlari: nomzoddan chiqqungacha. */
-export const EP_STAGES = [['candidate', 'Nomzod'], ['agreed', "Rozi bo'ldi"], ['prep', 'Tayyorgarlik'], ['shot', 'Suratga olindi'], ['edit', 'Montaj'], ['published', 'Chiqdi']];
+/** Epizod holatlari (4 ta). Eski "Rozi bo'ldi" va "Montaj" yaqin holat sifatida ko'rsatiladi. */
+export const EP_STAGES = [['candidate', 'Nomzod'], ['prep', 'Tayyorgarlik'], ['shot', 'Suratga olindi'], ['published', 'Chiqdi']];
+const NORM = { agreed: 'prep', edit: 'shot' };
+const stageOf = (e) => NORM[e.stage] || e.stage || 'candidate';
 const STAGE_LABEL = Object.fromEntries(EP_STAGES);
 
 /**
- * Master-Class: har epizodda bir sohadan mutaxassis aniq roadmap yozib beradi, siz vaziyatlardan savol berasiz.
- * Sahifa epizodlar atrofida: mehmon, soha, holat; ichida roadmap qadamlari, savollar va vazifalar.
+ * Master-Class: har epizodda bir sohadan mutaxassis aniq roadmap yozib beradi, siz vaziyatli savollar berasiz.
+ * Ikki daraja: epizodlar ro'yxati → epizod (Roadmap, Savollar, Vazifalar).
  */
 export default function Launch({ space, sub }) {
   if (sub) return <Episode key={sub} space={space} id={sub} />;
@@ -18,76 +20,83 @@ export default function Launch({ space, sub }) {
 
 function LaunchHome({ space }) {
   const [eps, setEps] = useState(null);
-  const [steps, setSteps] = useState(null);
-  const [hasMoney, setHasMoney] = useState(false);
-  const [showMoney, setShowMoney] = useState(false);
+  const [tasks, setTasks] = useState([]);
+  const [today, setToday] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [showLoose, setShowLoose] = useState(false);
+  const [money, setMoney] = useState(false);
   const load = useCallback(() => {
     api(`items?space_id=${space.id}&kind=episode`).then((d) => setEps(d.items)).catch(() => setEps([]));
-    api(`items?space_id=${space.id}&kind=step`).then((d) => setSteps(d.items)).catch(() => setSteps([]));
-    api(`money?space_id=${space.id}`).then((d) => setHasMoney(d.entries.length > 0)).catch(() => {});
+    api(`tasks?view=open&space_id=${space.id}`).then((d) => { setTasks(d.tasks); setToday(d.today); }).catch(() => setTasks([]));
   }, [space.id]);
   useEffect(() => { load(); }, [load]);
 
-  async function addEpisode(title) {
-    await api('items', { method: 'POST', body: { space_id: space.id, kind: 'episode', title, stage: 'candidate', position: (eps?.length || 0) + 1 } });
-    load();
-  }
-  async function toggleStep(s) {
-    haptic();
-    await api(`items/${s.id}`, { method: 'PATCH', body: { done: !s.done_at } });
-    load();
-  }
   const list = eps || [];
-  const published = list.filter((e) => e.stage === 'published').length;
-  const order = (e) => EP_STAGES.findIndex(([k]) => k === e.stage);
-  const sorted = [...list].sort((a, b) => (a.stage === 'published') - (b.stage === 'published') || order(b) - order(a) || a.id - b.id);
+  const published = list.filter((e) => stageOf(e) === 'published').length;
+  const order = (e) => EP_STAGES.findIndex(([k]) => k === stageOf(e));
+  const sorted = [...list].sort((a, b) => (stageOf(a) === 'published') - (stageOf(b) === 'published') || order(b) - order(a) || a.id - b.id);
+  const nextTask = (e) => tasks.find((t) => t.item_id === e.id);
+  const loose = tasks.filter((t) => !list.some((e) => e.id === t.item_id));
 
   return (
     <>
       <SpaceHead space={space} sub="mutaxassis bilan roadmap" right={<span className="pill">{list.length ? `${list.length} epizod · ${published} chiqdi` : 'Hali boshlanmagan'}</span>} />
-      <div className="hub-grid">
-        <div className="hub-col">
-          <Panel title="Epizodlar" right={list.length ? `${list.length} ta` : ''}>
-            <AddLine placeholder="Mehmon ismi… (sohasini epizod ichida yozasiz)" onSubmit={addEpisode} />
-            {eps === null ? <p className="muted small">Yuklanmoqda…</p> : list.length === 0 ? (
-              <p className="muted small empty-line">Har epizod: bir sohadan mutaxassis, u yozib beradigan aniq roadmap va siz beradigan vaziyatli savollar. Birinchi nomzodni yozing.</p>
-            ) : (
-              <ul className="ep-list">
-                {sorted.map((e) => (
-                  <li key={e.id}>
-                    <a href={`#/s/${space.key}/${e.id}`}>
-                      <span className="grow"><b>{e.title}</b>{e.format && <span className="muted small"> · {e.format}</span>}</span>
-                      <span className={`pill ${e.stage === 'published' ? 'ok' : e.stage === 'candidate' ? '' : 'warn'}`}>{STAGE_LABEL[e.stage] || 'Nomzod'}</span>
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-          <SpaceTasks space={space} title="Barcha vazifalar" placeholder="Kanal bo'yicha umumiy ish…" />
-        </div>
-        <div className="hub-col side">
-          {steps?.length > 0 && (
-            <Panel title="Kanalni tayyorlash" right={`${steps.filter((s) => s.done_at).length} / ${steps.length}`}>
-              <ol className="steps-list compact">
-                {steps.map((s, i) => (
-                  <li key={s.id} className={s.done_at ? 'done' : 'next'}>
-                    <button className="step-dot" onClick={() => toggleStep(s)} aria-label={s.done_at ? 'Bajarilmagan deb belgilash' : 'Bajarildi deb belgilash'}>{s.done_at ? '✓' : i + 1}</button>
-                    <div className="grow"><p className="step-title">{s.title}</p></div>
-                  </li>
-                ))}
-              </ol>
-            </Panel>
-          )}
-          {hasMoney || showMoney ? <MoneyPanel space={space} onChange={load} /> : (
-            <Panel title="Moliya">
-              <p className="muted small">Monetizatsiya hali aniq emas. Birinchi xarajat yoki tushum bo'lganda yozing.</p>
-              <button className="link-btn" onClick={() => setShowMoney(true)}>+ yozuv</button>
-            </Panel>
-          )}
-        </div>
-      </div>
+      <Panel title="Epizodlar" right={<button className="link-btn" onClick={() => setAdding(true)}>+ epizod</button>}>
+        {eps === null ? <p className="muted small">Yuklanmoqda…</p> : list.length === 0 ? (
+          <p className="muted small empty-line">Har epizod: bir sohadan mutaxassis, u yozib beradigan aniq roadmap va siz beradigan savollar. "+ epizod" bilan birinchi mehmonni yozing.</p>
+        ) : (
+          <div className="ep-table">
+            <div className="ep-row head"><span>Mehmon</span><span>Mavzu</span><span>Keyingi ish</span><span className="r">Holat</span></div>
+            {sorted.map((e) => {
+              const t = nextTask(e);
+              const st = stageOf(e);
+              return (
+                <a key={e.id} className="ep-row" href={`#/s/${space.key}/${e.id}`}>
+                  <b>{e.title}</b>
+                  <span className="muted">{e.format || '—'}</span>
+                  <span className={t ? '' : 'muted'}>{t ? t.title : st === 'published' ? '' : 'vazifa yo\u2018q'}</span>
+                  <span className="r"><span className={`pill ${st === 'published' ? 'ok' : st === 'candidate' ? '' : 'warn'}`}>{STAGE_LABEL[st]}</span></span>
+                </a>
+              );
+            })}
+          </div>
+        )}
+        {loose.length > 0 && (
+          <div className="ep-loose">
+            <button className="link-btn small" onClick={() => setShowLoose(!showLoose)}>Epizodsiz vazifalar: {loose.length} {showLoose ? '▴' : '▾'}</button>
+            {showLoose && <TaskList tasks={loose} today={today} onChanged={load} />}
+          </div>
+        )}
+      </Panel>
+      {money ? <MoneyPanel space={space} onChange={load} /> : (
+        <button className="card fold-line" onClick={() => setMoney(true)}>
+          <span>Moliya</span><span className="muted small">monetizatsiya hali aniq emas · ochish ▾</span>
+        </button>
+      )}
+      {adding && <EpisodeNew space={space} onClose={() => setAdding(false)} onSaved={() => { setAdding(false); load(); }} />}
     </>
+  );
+}
+
+function EpisodeNew({ space, onClose, onSaved }) {
+  const [f, setF] = useState({ title: '', format: '' });
+  const [error, setError] = useState('');
+  async function save(e) {
+    e.preventDefault();
+    try {
+      await api('items', { method: 'POST', body: { space_id: space.id, kind: 'episode', title: f.title, format: f.format || null, stage: 'candidate' } });
+      onSaved();
+    } catch (err) { setError(err.message); }
+  }
+  return (
+    <Sheet title="Yangi epizod" onClose={onClose}>
+      <form onSubmit={save}>
+        <label className="field"><span>Mehmon</span><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={300} autoFocus /></label>
+        <label className="field"><span>Mavzu / soha</span><input value={f.format} onChange={(e) => setF({ ...f, format: e.target.value })} placeholder="Masalan: savdo bo'limini qurish" maxLength={40} /></label>
+        {error && <p className="error">{error}</p>}
+        <button className="btn wide">Qo'shish</button>
+      </form>
+    </Sheet>
   );
 }
 
@@ -121,18 +130,17 @@ function Episode({ space, id }) {
         <button className="link-btn" onClick={() => setEdit(true)}>tahrirlash</button>
       </header>
       <div className="chips ep-stages" role="group" aria-label="Holat">
-        {EP_STAGES.map(([k, l]) => <button key={k} className={`chip ${ep.stage === k ? 'on' : ''}`} onClick={() => setStage(k)}>{l}</button>)}
+        {EP_STAGES.map(([k, l]) => <button key={k} className={`chip ${stageOf(ep) === k ? 'on' : ''}`} onClick={() => setStage(k)}>{l}</button>)}
       </div>
-      <div className="hub-grid even">
-        <ItemList space={space} kind="roadmap" extra={{ parent_id: ep.id }} title="Roadmap" placeholder="Mehmon yozib beradigan qadam…"
+      <div className="hub-grid three eq">
+        <ItemList space={space} kind="roadmap" extra={{ parent_id: ep.id }} title="Roadmap" placeholder="Mehmon beradigan qadam…"
           empty="Mutaxassis beradigan aniq qadamlar, tartib bilan."
           render={(it) => <span className="grow">{it.title}</span>} />
-        <ItemList space={space} kind="question" extra={{ parent_id: ep.id }} title="Savollar" placeholder="Vaziyatli savol… masalan: byudjet $300 bo'lsa nima qilaman?"
-          empty="Orada beradigan savollaringiz."
+        <ItemList space={space} kind="question" extra={{ parent_id: ep.id }} title="Savollar" placeholder="Vaziyatli savol…"
+          empty="Masalan: byudjet $300 bo'lsa nima qilaman?"
           render={(it) => <span className="grow">{it.title}</span>} />
+        <SpaceTasks space={space} itemId={ep.id} title="Vazifalar" placeholder="Vazifa… masalan: taklif yuborish" />
       </div>
-      <SpaceTasks space={space} itemId={ep.id} title="Epizod vazifalari" placeholder={`${ep.title} epizodi uchun vazifa…`} />
-      {ep.body && <Panel title="Izoh"><p className="pre small">{ep.body}</p></Panel>}
       {edit && <EpisodeForm ep={ep} onClose={() => setEdit(false)} onSaved={(gone) => { setEdit(false); if (gone) window.location.hash = `/s/${space.key}`; else load(); }} />}
     </>
   );
@@ -158,7 +166,7 @@ function EpisodeForm({ ep, onClose, onSaved }) {
       <form onSubmit={save}>
         <label className="field"><span>Mehmon</span><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={300} /></label>
         <div className="field-row">
-          <label className="field"><span>Soha</span><input value={f.format} onChange={(e) => setF({ ...f, format: e.target.value })} placeholder="Masalan: savdo bo'limi" maxLength={40} /></label>
+          <label className="field"><span>Mavzu / soha</span><input value={f.format} onChange={(e) => setF({ ...f, format: e.target.value })} placeholder="Masalan: savdo bo'limi" maxLength={40} /></label>
           <label className="field"><span>Suratga olish sanasi</span><input type="date" value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} /></label>
         </div>
         <label className="field"><span>Izoh</span><textarea value={f.body} onChange={(e) => setF({ ...f, body: e.target.value })} maxLength={4000} placeholder="Kontakt, kelishuv, mavzu" /></label>
