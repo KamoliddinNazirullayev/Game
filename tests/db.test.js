@@ -839,5 +839,38 @@ test('DB', { skip }, async (t) => {
     }
   });
 
+  await t.test("bo'limlar: o'tkazma foydaga kirmaydi, vazifa bo'limga tushadi", async () => {
+    const h = cookie();
+    const { spaces, totals } = (await call('spaces', { headers: h })).body;
+    assert.equal(spaces.length, 11);
+    assert.ok(totals);
+    const fin = spaces.find((s) => s.kind === 'finance');
+    const prod = spaces.find((s) => s.key === 'daraja');
+    assert.equal((await call('money/transfer', { method: 'POST', headers: h, body: { from_space_id: fin.id, to_space_id: prod.id, amount: 100 } })).statusCode, 201);
+    await call('money', { method: 'POST', headers: h, body: { space_id: prod.id, kind: 'income', amount: 1440, qty: 12 } });
+    await call('money', { method: 'POST', headers: h, body: { space_id: prod.id, kind: 'expense', amount: 600, category: 'Reklama' } });
+    const m = (await call('money', { headers: h, query: { space_id: String(prod.id) } })).body;
+    assert.equal(m.summary.profit, 840, 'transfer tushum emas');
+    assert.equal(m.summary.sales, 12);
+    assert.equal(m.balance, 940);
+    const f = (await call('money', { headers: h, query: { space_id: String(fin.id) } })).body;
+    assert.equal(f.balance, -100);
+    // Bekor qilish o'tkazmaning ikkala tomonini olib tashlaydi
+    const tr = f.entries.find((e) => e.kind === 'transfer_out');
+    await call(`money/${tr.id}`, { method: 'DELETE', headers: h });
+    assert.equal((await call('money', { headers: h, query: { space_id: String(fin.id) } })).body.balance, 0);
+    assert.equal((await call('money', { headers: h, query: { space_id: String(prod.id) } })).body.balance, 840);
+
+    const task = (await call('tasks', { method: 'POST', headers: h, body: { title: 'Custdev', space_id: prod.id } })).body.task;
+    assert.equal(task.space_key, 'daraja');
+    const list = (await call('tasks', { headers: h, query: { space_id: String(prod.id) } })).body.tasks;
+    assert.ok(list.some((x) => x.id === task.id));
+    const ov = (await call('overview', { headers: h })).body;
+    assert.ok(ov.attention.some((a) => a.space === 'daraja'), 'reklama ulushi 40% dan oshdi');
+    const st = (await call('items', { headers: h, query: { space_id: String(spaces.find((s) => s.key === 'learning').id), kind: 'stage' } })).body.items;
+    assert.equal(st.length, 6);
+    await call(`tasks/${task.id}`, { method: 'DELETE', headers: h });
+  });
+
   await closeDb();
 });

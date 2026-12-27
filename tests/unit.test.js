@@ -105,3 +105,17 @@ test('Maqsad sur\'ati: muddat va progress bo\'lmasa holat yo\'q', async () => {
   assert.equal(pace({ ...g, progress: 1 }, '2027-01-05').pace, 'done');
   assert.equal(pace({ progress: 0.1, created_at: new Date('2026-12-01T10:00:00Z'), target_date: '2027-12-01' }, '2026-12-20').pace, 'on_track');
 });
+
+test("tez yozish: teg, vaqt va kun ajratiladi", async () => {
+  const { parseQuick } = await import('../src/quick.js');
+  const spaces = [{ id: 1, key: 'synonym', name: 'Synonym Agency' }, { id: 3, key: 'daraja', name: 'Daraja Mock' }];
+  const p = parseQuick('Sarvar akaga yozish #synonym 10 daq ertaga', spaces);
+  assert.equal(p.title, 'Sarvar akaga yozish');
+  assert.equal(p.space.id, 1);
+  assert.equal(p.estimate_min, 10);
+  assert.equal(p.when, 'tomorrow');
+  const q = parseQuick('Banner yasash #Daraja 1,5 soat', spaces);
+  assert.equal(q.space.id, 3);
+  assert.equal(q.estimate_min, 90);
+  assert.equal(parseQuick('Narx #yoq', spaces).title, 'Narx #yoq');
+});

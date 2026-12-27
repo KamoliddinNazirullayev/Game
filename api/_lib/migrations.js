@@ -43,7 +43,44 @@ const SETTINGS = {
   max_mit: 3,
 };
 
+
 const lit = (s) => `'${String(s).replace(/'/g, "''")}'`;
+
+// v10: sohalar bo'yicha tuzilma. Har bir bo'lim (space) chap menyuda turadi va o'z shabloniga ega.
+// Faqat tuzilma yaratiladi: mijoz, pul yozuvi yoki namuna ma'lumoti qo'shilmaydi.
+const SPACES = [
+  ['synonym', 'Synonym Agency', 'ish', 'agency', '#4C8DF6', 'S'],
+  ['adpulce', 'AdPulce Agency', 'ish', 'agency', '#7C6CF2', 'A'],
+  ['daraja', 'Daraja Mock', 'ish', 'product', '#E2559B', 'D'],
+  ['blog', 'Shaxsiy Blog', 'ish', 'content', '#F5A524', '✎'],
+  ['masterclass', 'Master-Class', 'ish', 'launch', '#EF4444', '▶'],
+  ['finance', 'Finance', 'hayot', 'finance', '#34C77B', '$'],
+  ['habits', 'Odatlar', 'hayot', 'habits', '#2EC4B6', '✓'],
+  ['goals', '2027 maqsadlar', 'hayot', 'goals', '#F97316', '◎'],
+  ['family', 'Oila', 'hayot', 'family', '#F472B6', '♥'],
+  ['tools', 'Instrumentlar', 'baza', 'tools', '#64748B', '⚒'],
+  ['learning', 'Bilim', 'baza', 'learning', '#9B7CF6', 'B'],
+];
+// Boshlang'ich bosqichlar: tahrirlanadi va o'chiriladi
+const LAUNCH_STEPS = [
+  ['Mavzu va format', "Kim uchun, qaysi muammo, bitta video qancha davom etadi."],
+  ['Kanal va oformleniye', 'Nom, avatar, banner, birinchi treyler.'],
+  ['Birinchi 3 video', "Ssenariy, suratga olish, montaj."],
+  ['Muntazam chiqarish', "Haftasiga 1 video. Shu bosqichdan raqamlar kuzatiladi."],
+  ['Pullik master-klass', 'Birinchi sotuv.'],
+];
+// Eski vazifa va maqsadlarni bo'limga ko'chirish uchun aniq so'zlar (umumiy so'zlar ataylab yo'q)
+const MATCH = [['synonym', 'synonym'], ['adpulce', 'adpulce'], ['daraja', 'daraja'], ['masterclass', 'master-class'], ['masterclass', 'master class'], ['masterclass', 'masterclass']]
+  .map(([k, w]) => `(${lit(k)}, ${lit(w)})`).join(', ');
+const LEARNING_STAGES = [
+  'Asoslar: voronka, unit-ekonomika',
+  'Meta Ads: tuzilma va kampaniyalar',
+  'Auksion, CPM va kreativ strategiya',
+  'Analitika: CPQL, CAC, LTV',
+  'Offer va customer research',
+  'Strategiya yozish: 3 ta real mijoz',
+];
+
 
 export const MIGRATIONS = [
   {
@@ -342,6 +379,115 @@ export const MIGRATIONS = [
         created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
         updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
       'CREATE INDEX IF NOT EXISTS notification_log_day ON lifeos.notification_log (day DESC, id DESC)',
+    ],
+  },
+  {
+    version: 10,
+    name: 'spaces',
+    statements: [
+      `CREATE TABLE IF NOT EXISTS lifeos.spaces (
+        id SERIAL PRIMARY KEY,
+        key TEXT UNIQUE NOT NULL,
+        name TEXT NOT NULL,
+        grp TEXT NOT NULL CHECK (grp IN ('ish','hayot','baza')),
+        kind TEXT NOT NULL CHECK (kind IN ('agency','product','content','launch','finance','habits','goals','family','tools','learning','basic')),
+        color TEXT NOT NULL DEFAULT '#7B84FF',
+        icon TEXT NOT NULL DEFAULT '•',
+        sort_order INT NOT NULL DEFAULT 0,
+        settings JSONB NOT NULL DEFAULT '{}',
+        archived_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+      `INSERT INTO lifeos.spaces (key, name, grp, kind, color, icon, sort_order) VALUES ${SPACES.map(
+        ([key, name, grp, kind, color, icon], i) => `(${lit(key)}, ${lit(name)}, ${lit(grp)}, ${lit(kind)}, ${lit(color)}, ${lit(icon)}, ${i + 1})`,
+      ).join(', ')} ON CONFLICT (key) DO NOTHING`,
+      `UPDATE lifeos.spaces SET settings = '{"path_title":"Performance Marketing Strateg"}'::jsonb WHERE key = 'learning' AND settings = '{}'::jsonb`,
+      `UPDATE lifeos.spaces SET settings = '{"weekly_plan":3}'::jsonb WHERE key = 'blog' AND settings = '{}'::jsonb`,
+
+      `CREATE TABLE IF NOT EXISTS lifeos.items (
+        id SERIAL PRIMARY KEY,
+        space_id INT NOT NULL REFERENCES lifeos.spaces(id),
+        kind TEXT NOT NULL CHECK (kind IN ('topic','note','content','step','stage','course','tool','date','plan')),
+        title TEXT NOT NULL,
+        body TEXT,
+        stage TEXT,
+        format TEXT,
+        day DATE,
+        url TEXT,
+        position INT NOT NULL DEFAULT 0,
+        progress_done INT,
+        progress_total INT,
+        done_at TIMESTAMPTZ,
+        archived_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+      'CREATE INDEX IF NOT EXISTS items_space_kind ON lifeos.items (space_id, kind)',
+
+      `CREATE TABLE IF NOT EXISTS lifeos.clients (
+        id SERIAL PRIMARY KEY,
+        space_id INT NOT NULL REFERENCES lifeos.spaces(id),
+        name TEXT NOT NULL,
+        service TEXT,
+        monthly_fee NUMERIC,
+        next_payment DATE,
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','ended')),
+        notes TEXT,
+        archived_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+
+      `CREATE TABLE IF NOT EXISTS lifeos.leads (
+        id SERIAL PRIMARY KEY,
+        space_id INT NOT NULL REFERENCES lifeos.spaces(id),
+        name TEXT NOT NULL,
+        stage TEXT NOT NULL DEFAULT 'lead' CHECK (stage IN ('lead','meeting','proposal','contract','lost')),
+        note TEXT,
+        archived_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+
+      // Pul: har bir yozuv bitta bo'limga tegishli. O'tkazma ikki yozuv (chiqim + kirim), peer_id bilan bog'langan.
+      // Loyiha foydasi = income - expense; o'tkazmalar tushum yoki xarajat hisoblanmaydi.
+      `CREATE TABLE IF NOT EXISTS lifeos.money_entries (
+        id SERIAL PRIMARY KEY,
+        space_id INT NOT NULL REFERENCES lifeos.spaces(id),
+        day DATE NOT NULL,
+        kind TEXT NOT NULL CHECK (kind IN ('income','expense','transfer_in','transfer_out')),
+        amount NUMERIC NOT NULL CHECK (amount > 0),
+        category TEXT,
+        note TEXT,
+        qty INT CHECK (qty IS NULL OR qty >= 0),
+        client_id INT REFERENCES lifeos.clients(id),
+        peer_id INT,
+        voided_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now())`,
+      'CREATE INDEX IF NOT EXISTS money_space_day ON lifeos.money_entries (space_id, day)',
+
+      'ALTER TABLE lifeos.tasks ADD COLUMN IF NOT EXISTS space_id INT REFERENCES lifeos.spaces(id)',
+      'ALTER TABLE lifeos.tasks ADD COLUMN IF NOT EXISTS item_id INT REFERENCES lifeos.items(id)',
+      'CREATE INDEX IF NOT EXISTS tasks_space ON lifeos.tasks (space_id)',
+      'ALTER TABLE lifeos.goals ADD COLUMN IF NOT EXISTS space_id INT REFERENCES lifeos.spaces(id)',
+      'ALTER TABLE lifeos.goals ADD COLUMN IF NOT EXISTS auto_source TEXT',
+
+      // Boshlang'ich bosqichlar (faqat bo'sh bo'limga)
+      `INSERT INTO lifeos.items (space_id, kind, title, body, position)
+        SELECT s.id, 'step', v.title, v.body, v.pos FROM lifeos.spaces s,
+        (VALUES ${LAUNCH_STEPS.map(([t, b], i) => `(${lit(t)}, ${lit(b)}, ${i + 1})`).join(', ')}) AS v(title, body, pos)
+        WHERE s.key = 'masterclass' AND NOT EXISTS (SELECT 1 FROM lifeos.items i WHERE i.space_id = s.id AND i.kind = 'step')`,
+      `INSERT INTO lifeos.items (space_id, kind, title, position)
+        SELECT s.id, 'stage', v.title, v.pos FROM lifeos.spaces s,
+        (VALUES ${LEARNING_STAGES.map((t, i) => `(${lit(t)}, ${i + 1})`).join(', ')}) AS v(title, pos)
+        WHERE s.key = 'learning' AND NOT EXISTS (SELECT 1 FROM lifeos.items i WHERE i.space_id = s.id AND i.kind = 'stage')`,
+
+      // Mavjud vazifalarni ko'chirish: loyiha yoki maqsad nomida bo'lim nomi bo'lsa, o'sha bo'limga.
+      // O'rganish yo'nalishidagilar Bilim'ga. Qolganlari Umumiy vazifalarda qoladi.
+      `UPDATE lifeos.tasks t SET space_id = s.id FROM lifeos.spaces s, (VALUES ${MATCH}) AS m(key, word)
+        WHERE t.space_id IS NULL AND s.key = m.key AND (
+          EXISTS (SELECT 1 FROM lifeos.projects p WHERE p.id = t.project_id AND p.title ILIKE '%' || m.word || '%')
+          OR EXISTS (SELECT 1 FROM lifeos.goals g WHERE g.id = t.goal_id AND g.title ILIKE '%' || m.word || '%')
+          OR t.title ILIKE '%' || m.word || '%')`,
+      `UPDATE lifeos.tasks t SET space_id = s.id FROM lifeos.spaces s, lifeos.life_areas a
+        WHERE t.space_id IS NULL AND s.key = 'learning' AND a.id = t.area_id AND a.key = 'learning'`,
+      `UPDATE lifeos.goals g SET space_id = s.id FROM lifeos.spaces s, (VALUES ${MATCH}) AS m(key, word)
+        WHERE g.space_id IS NULL AND s.key = m.key AND g.title ILIKE '%' || m.word || '%'`,
     ],
   },
 ];

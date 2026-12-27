@@ -3,6 +3,7 @@ import { api, inTelegram } from '../api.js';
 import { dateTime } from '../format.js';
 import TelegramStatus from '../components/TelegramStatus.jsx';
 import More from '../components/More.jsx';
+import { reloadSpaces, GROUPS, KIND_LABEL } from '../spaces.js';
 
 const CSV_TABLES = [
   ['goals', 'Maqsadlar'], ['projects', 'Loyihalar'], ['tasks', 'Vazifalar'], ['time_entries', 'Vaqt yozuvlari'],
@@ -47,6 +48,8 @@ export default function Settings({ via, onLogout }) {
     <>
       <header className="page-head"><h1>Sozlamalar</h1></header>
       {msg && <p className="notice" role="status">{msg}</p>}
+
+      <SpacesSettings />
 
       <a className="glass disclosure plain-link" href="#/areas"><span>Yo'nalishlar va metrikalar</span><span className="chev" aria-hidden="true">›</span></a>
       <a className="glass disclosure plain-link" href="#/habits"><span>Odatlar</span><span className="chev" aria-hidden="true">›</span></a>
@@ -189,5 +192,52 @@ function CapacitySettings({ settings, onSaved }) {
       <p className="muted small">Ertalab asosiy ishlarni tanlaganda shu raqam bilan solishtiriladi.</p>
       {msg && <p className="muted small">{msg}</p>}
     </div>
+  );
+}
+
+const NEW_KINDS = ['basic', 'agency', 'product', 'content', 'launch', 'learning', 'tools', 'family'];
+
+/** Bo'limlar: yangi qo'shish va menyudan olinganlarni qaytarish. Tartib va rang har bo'lim sahifasidagi ✎ orqali. */
+function SpacesSettings() {
+  const [all, setAll] = useState(null);
+  const [f, setF] = useState({ name: '', grp: 'ish', kind: 'basic' });
+  const [error, setError] = useState('');
+  const load = () => api('spaces?archived=1').then((d) => setAll(d.spaces)).catch(() => setAll([]));
+  useEffect(() => { load(); }, []);
+  const archived = (all || []).filter((s) => s.archived_at);
+  async function add(e) {
+    e.preventDefault();
+    setError('');
+    try {
+      const r = await api('spaces', { method: 'POST', body: f });
+      await reloadSpaces();
+      window.location.hash = `/s/${r.space.key}`;
+    } catch (err) { setError(err.message); }
+  }
+  async function restore(s) {
+    await api(`spaces/${s.id}`, { method: 'PATCH', body: { archived: false } });
+    await reloadSpaces();
+    load();
+  }
+  return (
+    <section className="card">
+      <h2>Bo'limlar</h2>
+      <p className="muted small">Nomi, rangi va menyudagi o'rni har bo'lim sahifasidagi ✎ tugmasi orqali o'zgaradi.</p>
+      <form onSubmit={add}>
+        <div className="field-row">
+          <label className="field"><span>Yangi bo'lim</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} maxLength={60} placeholder="Masalan: Kitob loyihasi" /></label>
+          <label className="field"><span>Guruh</span><select value={f.grp} onChange={(e) => setF({ ...f, grp: e.target.value })}>{GROUPS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+        </div>
+        <label className="field"><span>Shablon</span><select value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>{NEW_KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}</select></label>
+        {error && <p className="error">{error}</p>}
+        <button className="btn sm" disabled={!f.name.trim()}>Qo'shish</button>
+      </form>
+      {archived.length > 0 && (
+        <>
+          <h3 className="small muted">Menyudan olinganlar</h3>
+          <ul className="item-list">{archived.map((s) => <li key={s.id}><span className="grow">{s.name}</span><button className="link-btn" onClick={() => restore(s)}>Qaytarish</button></li>)}</ul>
+        </>
+      )}
+    </section>
   );
 }

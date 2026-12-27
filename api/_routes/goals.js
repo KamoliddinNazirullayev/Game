@@ -9,13 +9,14 @@ const LEVELS = ['long_term', 'milestone'];
 export const MAX_FOCUS = 3;
 
 const STATUSES = ['active', 'paused', 'achieved', 'dropped'];
+const AUTO_SOURCE_KEYS = ['profit_month', 'balance', 'sales', 'stages', 'youtube', 'instagram'];
 
 // Joriy qiymat: metrikaga bog'langan bo'lsa, metrikaning oxirgi (bekor qilinmagan) qiymati, aks holda qo'lda kiritilgani
 const LIST_SQL = `
   SELECT g.id, g.area_id, a.key AS area_key, a.name AS area_name, g.parent_id, p.title AS parent_title,
     g.title, g.description, g.start_date, g.target_date, g.metric_id, mt.name AS metric_name, mt.value_type AS metric_value_type,
     g.target_value, g.baseline_value, COALESCE(mt.unit, g.unit) AS unit, g.unit AS own_unit, g.status, g.priority,
-    g.confirmed_at, g.completed_at, g.created_at, g.suggestion_key, g.level, g.is_focus, g.focus_order, g.review_date, g.measure,
+    g.confirmed_at, g.completed_at, g.created_at, g.suggestion_key, g.space_id, g.auto_source, g.level, g.is_focus, g.focus_order, g.review_date, g.measure,
     CASE WHEN g.metric_id IS NULL THEN g.current_value ELSE lv.value END AS current_value,
     CASE WHEN g.metric_id IS NULL THEN NULL ELSE lv.measured_on END AS current_on,
     (SELECT COUNT(*)::int FROM lifeos.projects pr WHERE pr.goal_id = g.id AND pr.archived_at IS NULL AND pr.status NOT IN ('done','dropped')) AS open_projects,
@@ -76,6 +77,13 @@ async function markSuggestion(key) {
 async function readFields(body, current) {
   const has = (k) => !current || k in body;
   const f = {};
+  if (!current && !body.area_id) {
+    // Yangi tuzilmada maqsad bo'limga bog'lanadi; yo'nalish ichki maydon, berilmasa birinchisi olinadi
+    const [first] = await query('SELECT id FROM lifeos.life_areas WHERE archived_at IS NULL ORDER BY sort_order, id LIMIT 1');
+    body = { ...body, area_id: first?.id };
+  }
+  if (has('space_id')) f.space_id = body.space_id ? int(body.space_id, 1, 1e9) : null;
+  if (has('auto_source')) f.auto_source = body.auto_source ? oneOf(body.auto_source, AUTO_SOURCE_KEYS) : null;
   if (has('area_id')) {
     f.area_id = int(body.area_id, 1, 1e9);
     const [a] = await query('SELECT id FROM lifeos.life_areas WHERE id = $1 AND archived_at IS NULL', [f.area_id]);
@@ -156,6 +164,7 @@ export default async function goals(req, res, [idPart, action]) {
         [f.area_id, f.parent_id, f.title, f.description, f.start_date, f.target_date, f.metric_id, f.target_value, f.baseline_value,
           f.metric_id ? null : f.current_value, f.unit, f.status, f.priority, suggestionKey, f.level, f.measure, f.review_date],
       );
+      if (f.space_id || f.auto_source) await query('UPDATE lifeos.goals SET space_id = $2, auto_source = $3 WHERE id = $1', [row.id, f.space_id, f.auto_source]);
       if (suggestionKey) await markSuggestion(suggestionKey);
       return res.status(201).json({ goal: await getGoal(row.id) });
     }

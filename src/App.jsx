@@ -1,46 +1,46 @@
 import { useEffect, useState } from 'react';
-import { api, inTelegram, haptic } from './api.js';
-import { IconToday, IconTasks, IconGoals, IconReview, IconSettings } from './icons.jsx';
+import { api, inTelegram } from './api.js';
 import Login from './screens/Login.jsx';
-import Today from './screens/Today.jsx';
 import Areas from './screens/Areas.jsx';
 import Settings from './screens/Settings.jsx';
 import AreaDetail from './screens/AreaDetail.jsx';
 import MetricDetail from './screens/MetricDetail.jsx';
-import Goals from './screens/Goals.jsx';
 import GoalDetail from './screens/GoalDetail.jsx';
 import QuickAdd from './components/QuickAdd.jsx';
 import TimerBar from './components/TimerBar.jsx';
-import Tasks from './screens/Tasks.jsx';
 import Habits from './screens/Habits.jsx';
 import Review from './screens/Review.jsx';
+import TodayHub from './screens/TodayHub.jsx';
+import AllTasks from './screens/AllTasks.jsx';
+import Overview from './screens/Overview.jsx';
+import SpacePage from './screens/SpacePage.jsx';
+import Sidebar from './components/Sidebar.jsx';
 import { refreshTimer } from './timer.js';
+import { reloadSpaces } from './spaces.js';
 
-// Minimal: 4 bo'lim. Yo'nalishlar va metrikalar Sozlamalar ichida.
-const TABS = [
-  { key: 'today', label: 'Bugun', Icon: IconToday },
-  { key: 'tasks', label: 'Ishlar', Icon: IconTasks },
-  { key: 'goals', label: 'Maqsadlar', Icon: IconGoals },
-  { key: 'review', label: 'Hafta', Icon: IconReview },
-];
-
+// Tuzilma: chap menyu (Dashboard, Bugungi ishlar, Umumiy vazifalar, keyin Ish · Hayot · Baza bo'limlari).
 const SCREENS = {
-  today: (ctx) => <Today areas={ctx.areas || []} />,
+  today: () => <TodayHub />,
+  dashboard: () => <Overview />,
+  all: () => <AllTasks />,
+  s: (ctx) => <SpacePage key={ctx.param} spaceKey={ctx.param} />,
   habits: (ctx) => <Habits areas={ctx.areas || []} />,
-  tasks: (ctx) => <Tasks areas={ctx.areas || []} />,
-  goals: (ctx) => (ctx.param ? <GoalDetail key={ctx.param} id={ctx.param} areas={ctx.areas || []} /> : <Goals areas={ctx.areas || []} />),
+  goals: (ctx) => (ctx.param ? <GoalDetail key={ctx.param} id={ctx.param} areas={ctx.areas || []} /> : <SpacePage key="goals" spaceKey="goals" />),
   areas: (ctx) => (ctx.param ? <AreaDetail key={ctx.param} areaKey={ctx.param} areas={ctx.areas || []} /> : <Areas areas={ctx.areas} reload={ctx.reloadAreas} />),
   metrics: (ctx) => <MetricDetail key={ctx.param} id={ctx.param} areas={ctx.areas || []} />,
   review: (ctx) => <Review key={ctx.param || 'daily'} mode={ctx.param} />,
   settings: (ctx) => <Settings {...ctx} />,
 };
 
-// Nav'da qaysi bo'lim belgilanadi (ichki sahifalar o'z bo'limiga tegishli)
-const PARENT = { metrics: 'settings', areas: 'settings', habits: 'today' };
+// Eski manzillar yangi bo'limlarga
+const ALIAS = { tasks: 'all', upcoming: 'all' };
+// Menyuda qaysi qator belgilanadi
+const PARENT = { metrics: 'settings', areas: 'settings', habits: 's/habits', review: 'today', goals: 's/goals' };
 
 function currentRoute() {
-  const [key, param] = window.location.hash.replace(/^#\/?/, '').split('/');
-  return SCREENS[key] ? { key, param } : { key: 'today' };
+  let [key, param] = window.location.hash.replace(/^#\/?/, '').split('/');
+  key = ALIAS[key] || key;
+  return SCREENS[key] ? { key, param: param ? decodeURIComponent(param) : param } : { key: 'today' };
 }
 
 export default function App() {
@@ -48,11 +48,13 @@ export default function App() {
   const [route, setRoute] = useState(currentRoute);
   const [areas, setAreas] = useState(null);
   const [version, setVersion] = useState(0);
+  const [menu, setMenu] = useState(false);
 
   useEffect(() => {
     const onHash = () => {
       const r = currentRoute();
       setRoute(r);
+      setMenu(false);
       if (r.key === 'areas' && !r.param) reloadAreas();
     };
     window.addEventListener('hashchange', onHash);
@@ -60,7 +62,7 @@ export default function App() {
   }, []);
 
   useEffect(() => { checkSession(); }, []);
-  useEffect(() => { if (auth.state === 'in') { reloadAreas(); refreshTimer(); } }, [auth.state]);
+  useEffect(() => { if (auth.state === 'in') { reloadAreas(); refreshTimer(); reloadSpaces(); } }, [auth.state]);
 
   function reloadAreas() {
     return api('areas').then((d) => setAreas(d.areas)).catch(() => {});
@@ -76,37 +78,19 @@ export default function App() {
     }
   }
 
-  function go(key) {
-    haptic();
-    window.location.hash = `/${key}`;
-  }
-
   if (auth.state === 'loading') return <div className="center muted">Yuklanmoqda…</div>;
   if (auth.state === 'error') return <div className="center">{auth.error}</div>;
   if (auth.state === 'out') return <Login {...auth} onDone={checkSession} />;
 
-  const active = PARENT[route.key] || route.key;
-  const tabIndex = TABS.findIndex((t) => t.key === active);
+  const active = route.key === 's' ? `s/${route.param}` : (route.key === 'goals' && route.param ? 's/goals' : PARENT[route.key] || route.key);
   return (
     <div className="layout">
-      <nav className="nav" aria-label="Asosiy bo'limlar">
-        <div className="nav-bar" style={{ '--i': Math.max(0, tabIndex) }}>
-          <span className={`nav-pill ${tabIndex < 0 ? 'hidden' : ''}`} aria-hidden="true" />
-          <div className="brand">Life OS</div>
-          {TABS.map(({ key, label, Icon }) => (
-            <button key={key} className={active === key ? 'on' : ''} onClick={() => go(key)} aria-current={active === key ? 'page' : undefined}>
-              <Icon /><span>{label}</span>
-            </button>
-          ))}
-          <button className={`nav-settings ${active === 'settings' ? 'on' : ''}`} onClick={() => go('settings')}>
-            <IconSettings /><span>Sozlamalar</span>
-          </button>
-        </div>
-      </nav>
+      <Sidebar active={active} open={menu} onClose={() => setMenu(false)} />
+      <div className="topbar">
+        <button className="icon-btn menu-btn" onClick={() => setMenu(true)} aria-label="Menyuni ochish" aria-expanded={menu}>☰</button>
+        <span className="topbar-title">Life OS</span>
+      </div>
       <main className="main">
-        {active !== 'settings' && !route.param && (
-          <button className="settings-btn glass" onClick={() => go('settings')} aria-label="Sozlamalar"><IconSettings /></button>
-        )}
         <div key={`${route.key}/${route.param || ''}/${version}`} className="screen">
           {SCREENS[route.key]({
             param: route.param, areas, reloadAreas, via: auth.via,
@@ -115,7 +99,7 @@ export default function App() {
         </div>
       </main>
       <TimerBar />
-      <QuickAdd areas={areas || []} onChange={() => { setVersion((v) => v + 1); reloadAreas(); }} />
+      <QuickAdd areas={areas || []} onChange={() => { setVersion((v) => v + 1); reloadAreas(); reloadSpaces(); }} />
     </div>
   );
 }

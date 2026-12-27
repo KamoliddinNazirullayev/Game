@@ -17,6 +17,8 @@ import exportRoute from './_routes/export.js';
 import legacy from './_routes/legacy.js';
 import bot from './_routes/bot.js';
 import cron from './_routes/cron.js';
+import spaces, { items, clients, leads, money } from './_routes/spaces.js';
+import overview from './_routes/overview.js';
 
 // Bitta serverless funksiya: barcha /api/* so'rovlari vercel.json orqali shu yerga keladi.
 // public = o'z autentifikatsiyasiga ega (sessiya, Telegram webhook siri, cron siri).
@@ -37,6 +39,12 @@ const ROUTES = {
   settings: { handler: settings },
   export: { handler: exportRoute },
   legacy: { handler: legacy },
+  spaces: { handler: spaces },
+  items: { handler: items },
+  clients: { handler: clients },
+  leads: { handler: leads },
+  money: { handler: money },
+  overview: { handler: overview },
 };
 
 export function routePath(req) {

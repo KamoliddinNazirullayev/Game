@@ -1,0 +1,73 @@
+import { useEffect, useState } from 'react';
+import { api } from './api.js';
+
+// Bo'limlar ro'yxati butun ilova bo'ylab bitta: menyu, sahifalar va tez qo'shish bir manbadan o'qiydi
+let cache = null;
+let totals = { open: 0, today: 0 };
+const listeners = new Set();
+
+export const spaceTotals = () => totals;
+
+export async function reloadSpaces() {
+  try {
+    const d = await api('spaces');
+    cache = d.spaces;
+    totals = d.totals || totals;
+  } catch {
+    cache = cache || [];
+  }
+  listeners.forEach((fn) => fn(cache));
+  return cache;
+}
+
+export function useSpaces() {
+  const [list, setList] = useState(cache);
+  useEffect(() => {
+    listeners.add(setList);
+    if (!cache) reloadSpaces();
+    const onChange = () => reloadSpaces();
+    window.addEventListener('lifeos:changed', onChange);
+    return () => { listeners.delete(setList); window.removeEventListener('lifeos:changed', onChange); };
+  }, []);
+  return list;
+}
+
+export const GROUPS = [['ish', 'Ish'], ['hayot', 'Hayot'], ['baza', 'Baza']];
+
+export const KIND_LABEL = {
+  agency: 'agentlik', product: 'mahsulot', content: 'kontent', launch: 'yangi loyiha', finance: 'shaxsiy hamyon',
+  habits: 'har kungi odatlar', goals: 'yil maqsadlari', family: 'kichik va sodda', tools: 'shablonlar va hujjatlar',
+  learning: "o'rganish yo'li", basic: "oddiy bo'lim",
+};
+
+/** Bugungi ishlar, vazifa qo'shish va boshqalar shu bo'limlarga vazifa biriktiradi (odat, maqsad, moliya o'z ma'lumotiga ega). */
+export const TASK_KINDS = ['agency', 'product', 'content', 'launch', 'family', 'learning', 'tools', 'basic', 'finance'];
+
+/** Changed hodisasi: boshqa ekranlar (menyu soni, Bugun) yangilanadi. */
+export function changed() {
+  window.dispatchEvent(new Event('lifeos:changed'));
+}
+
+export { findSpace, parseQuick } from './quick.js';
+
+/** O'zbekcha qo'shimcha: nom oxiri lotin harfi bo'lmasa yoki inglizcha bo'lsa ham apostrof bilan: "Finance'dan". */
+export function suffix(name, suf) {
+  return `${name}'${suf}`;
+}
+
+export function money(v, { sign = false } = {}) {
+  const n = Number(v) || 0;
+  const abs = Math.abs(Math.round(n)).toLocaleString('ru-RU').replace(/\u00a0/g, ' ');
+  const pre = n < 0 ? '\u2212' : sign && n > 0 ? '+' : '';
+  return `${pre}$${abs}`;
+}
+
+export function num(v) {
+  return Math.round(Number(v) || 0).toLocaleString('ru-RU').replace(/\u00a0/g, ' ');
+}
+
+export function monthName(month) {
+  const names = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
+  const [y, m] = month.split('-').map(Number);
+  return `${names[m - 1]} ${y}`;
+}
