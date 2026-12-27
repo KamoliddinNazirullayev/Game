@@ -128,11 +128,22 @@ function AgencyHome({ space }) {
             </span>
           )}>
             <div className="money-line"><span>Tushum</span><b className="pos">{money(s.income, { sign: true })}</b></div>
-            {(m?.by_client || []).map((x) => <div key={x.client_id} className="money-line sub"><span>{x.name}</span><span>{money(x.amount)}</span></div>)}
+            {(m?.by_client || []).filter((x) => x.amount > 0).map((x) => <div key={x.client_id} className="money-line sub"><span>{x.name}</span><span>{money(x.amount)}</span></div>)}
             <div className="money-line"><span>Xarajat</span><b>{s.expense ? money(-s.expense) : money(0)}</b></div>
             {(m?.by_category || []).map((x) => <div key={x.category} className="money-line sub"><span>{x.category}</span><span>{money(-x.amount)}</span></div>)}
             <div className="money-line total"><span>Foyda</span><b className={s.profit < 0 ? 'neg' : 'pos'}>{money(s.profit, { sign: true })}</b></div>
-            {s.income > 0 && <p className="muted small">Marja: {Math.round((s.profit / s.income) * 100)}%</p>}
+            {s.income > 0 && <p className="muted small">Marja: {Math.round((s.profit / s.income) * 100)}%. Oldindan to'lov qaysi oy uchun bo'lsa, o'sha oy tushumiga kiradi; kassaga esa kelgan kuni qo'shiladi.</p>}
+            {(m?.by_client || []).length > 0 && (
+              <div className="client-profit">
+                <p className="group-label">Loyihalar foydasi</p>
+                {m.by_client.map((x) => (
+                  <a key={x.client_id} className="money-line sub" href={`#/s/${space.key}/${x.client_id}`}>
+                    <span>{x.name}</span>
+                    <span><span className="muted small">{money(x.amount)}{x.expense ? ` − ${money(x.expense)}` : ''} = </span><b className={x.profit < 0 ? 'neg' : 'pos'}>{money(x.profit, { sign: true })}</b></span>
+                  </a>
+                ))}
+              </div>
+            )}
             {(s.transfer_in > 0 || s.transfer_out > 0) && (
               <p className="muted small">O'tkazmalar foydaga kirmaydi: {s.transfer_in > 0 && `+${money(s.transfer_in)} keldi`}{s.transfer_in > 0 && s.transfer_out > 0 && ', '}{s.transfer_out > 0 && `${money(s.transfer_out)} ketdi`}.</p>
             )}
@@ -165,6 +176,7 @@ function ClientPage({ space, clientId }) {
   const [error, setError] = useState('');
   const [edit, setEdit] = useState(false);
   const [pay, setPay] = useState(false);
+  const [expense, setExpense] = useState(false);
   const load = useCallback(() => {
     api(`clients/${clientId}`).then((d) => setC(d.client)).catch((e) => setError(e.message));
     api(`money?client_id=${clientId}`).then((d) => setEntries(d.entries)).catch(() => setEntries([]));
@@ -174,6 +186,12 @@ function ClientPage({ space, clientId }) {
   if (error) return <div className="card"><p>{error}</p><a href={`#/s/${space.key}`}>‹ {space.name}</a></div>;
   if (!c) return <p className="muted">Yuklanmoqda…</p>;
   const total = (entries || []).filter((e) => e.kind === 'income').reduce((a, e) => a + Number(e.amount), 0);
+  const spent = (entries || []).filter((e) => e.kind === 'expense').reduce((a, e) => a + Number(e.amount), 0);
+  // Oy hisobi: to'lov qaysi oy uchun bo'lsa, o'sha oyga
+  const accMonth = (e) => (e.kind === 'income' && e.period ? e.period : String(e.day).slice(0, 7));
+  const inM = (entries || []).filter((e) => accMonth(e) === c.month);
+  const mIncome = inM.filter((e) => e.kind === 'income').reduce((a, e) => a + Number(e.amount), 0);
+  const mExpense = inM.filter((e) => e.kind === 'expense').reduce((a, e) => a + Number(e.amount), 0);
 
   return (
     <>
@@ -199,16 +217,22 @@ function ClientPage({ space, clientId }) {
             <div className="money-line"><span>{monthShort(c.month)}</span><PayPill c={c} onPay={() => setPay(true)} /></div>
             <div className="money-line"><span>Muddat</span><span className="muted">har oy {c.pay_day_effective}-sanagacha</span></div>
             {c.currency === 'uzs' && c.fee_usd && <div className="money-line"><span>Dollar ekvivalenti</span><span className="muted">≈ {money(c.fee_usd)}</span></div>}
-            <div className="money-line total"><span>Jami to'lagan</span><b className="pos">{money(total)}</b></div>
             <button className="btn wide" onClick={() => setPay(true)}>To'lov qabul qilish</button>
           </Panel>
-          <Panel title="To'lovlar tarixi">
-            {entries?.length ? <EntryList entries={entries} onChanged={reload} /> : <p className="muted small">Hali to'lov yozilmagan.</p>}
+          <Panel title="Loyiha foydasi" right={<button className="link-btn" onClick={() => setExpense(true)}>+ xarajat</button>}>
+            <div className="money-line"><span>{monthShort(c.month)} tushumi</span><b className="pos">{money(mIncome, { sign: true })}</b></div>
+            <div className="money-line"><span>{monthShort(c.month)} xarajati</span><b>{mExpense ? money(-mExpense) : money(0)}</b></div>
+            <div className="money-line total"><span>{monthShort(c.month)} foydasi</span><b className={mIncome - mExpense < 0 ? 'neg' : 'pos'}>{money(mIncome - mExpense, { sign: true })}</b></div>
+            <p className="muted small">Hammasi bo'lib: {money(total)} tushum{spent ? `, ${money(spent)} xarajat, ${money(total - spent, { sign: true })} foyda` : ''}. Loyihaga oid xarajatni (reklama, mobilograf, dizayner) shu yerdan yozing.</p>
+          </Panel>
+          <Panel title="Pul yozuvlari">
+            {entries?.length ? <EntryList entries={entries} onChanged={reload} /> : <p className="muted small">Hali yozuv yo'q.</p>}
           </Panel>
         </div>
       </div>
       {edit && <ClientForm space={space} client={c} onClose={() => setEdit(false)} onSaved={(gone) => { setEdit(false); if (gone) window.location.hash = `/s/${space.key}`; else reload(); }} />}
       {pay && <MoneyForm space={space} client={c} clients={[c]} onClose={() => setPay(false)} onSaved={() => { setPay(false); reload(); }} />}
+      {expense && <MoneyForm space={space} kind="expense" clients={[c]} defaultClientId={c.id} onClose={() => setExpense(false)} onSaved={() => { setExpense(false); reload(); }} />}
     </>
   );
 }
