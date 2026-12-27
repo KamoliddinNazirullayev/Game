@@ -5,7 +5,7 @@ import { getSettings } from './settings.js';
 
 // Bo'limlar (spaces): chap menyudagi Ish · Hayot · Baza guruhlari. Har biri o'z shabloniga (kind) ega.
 export const GROUPS = ['ish', 'hayot', 'baza'];
-export const KINDS = ['agency', 'product', 'content', 'launch', 'finance', 'habits', 'goals', 'family', 'tools', 'learning', 'basic'];
+export const KINDS = ['agency', 'product', 'content', 'launch', 'finance', 'habits', 'goals', 'family', 'tools', 'learning', 'basic', 'prayer'];
 const OPEN = `t.status IN ('inbox','planned','in_progress') AND t.archived_at IS NULL`;
 
 const SELECT = `

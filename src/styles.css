@@ -1055,3 +1055,20 @@ button.pill { cursor: pointer; }
 .lim-left.warn { color: #e8c547; }
 .lim-left.over { color: var(--danger); }
 .cat-bars li > b { white-space: nowrap; }
+
+/* Namoz */
+.prayer-today { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 4px 0 10px; }
+.prayer-btn { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 12px 4px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface-2, rgba(255,255,255,.04)); color: inherit; font-size: 13.5px; cursor: pointer; }
+.prayer-mark { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--faint, #555); display: grid; place-items: center; font-weight: 700; font-size: 14px; }
+.prayer-btn.prayed { border-color: var(--c); }
+.prayer-btn.prayed .prayer-mark { background: var(--c); border-color: var(--c); color: #04130f; }
+.prayer-btn.missed { opacity: .75; }
+.prayer-btn.missed .prayer-mark { border-style: dashed; color: var(--muted); }
+.prayer-today.compact .prayer-btn { padding: 8px 2px; font-size: 12px; gap: 4px; }
+.prayer-today.compact .prayer-mark { width: 22px; height: 22px; font-size: 12px; }
+.prayer-progress .bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; margin: 6px 0; }
+.prayer-progress .bar i { display: block; height: 100%; background: var(--c); border-radius: 4px; }
+.prayer-rows, .prayer-days { list-style: none; margin: 8px 0; padding: 0; }
+.prayer-rows li, .prayer-days li { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); }
+.prayer-manual { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.check-line { display: flex !important; justify-content: flex-start; text-align: left; } .check-line input { width: auto !important; flex: 0 0 auto; margin: 0; }

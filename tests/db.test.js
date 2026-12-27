@@ -842,7 +842,7 @@ test('DB', { skip }, async (t) => {
   await t.test("bo'limlar: o'tkazma foydaga kirmaydi, vazifa bo'limga tushadi", async () => {
     const h = cookie();
     const { spaces, totals } = (await call('spaces', { headers: h })).body;
-    assert.equal(spaces.length, 11);
+    assert.equal(spaces.length, 12, "11 ta + Namoz");
     assert.ok(totals);
     const fin = spaces.find((s) => s.kind === 'finance');
     const prod = spaces.find((s) => s.key === 'daraja');
@@ -1006,6 +1006,45 @@ test('DB', { skip }, async (t) => {
     assert.equal(sp.settings.exp_types, longTypes);
     assert.equal(sp.settings.limits, 'Tur 1:300000');
     assert.ok((await call('spaces', { headers: h })).body.rate > 0);
+  });
+
+  await t.test("namoz: boshlang'ich qazo, o'qilmagan qo'shiladi, qazo ayiriladi, belgilanmagan kun qarz emas", async () => {
+    const h = cookie();
+    const sp = (await call('spaces', { headers: h })).body.spaces.find((s) => s.kind === 'prayer');
+    assert.ok(sp, "Namoz bo'limi bor");
+    let st = (await call('prayer', { headers: h })).body;
+    assert.equal(st.setup.ready, false);
+    assert.equal(st.setup.list.length, 5, 'faqat farz');
+    const td = st.today;
+    const [y, m, d] = td.split('-').map(Number);
+    // 12 yoshga 10 kun oldin to'lgan, kuzatish 3 kun oldin boshlangan
+    const minus = (n) => new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10);
+    const trackFrom = minus(3);
+    const [ty, tm, tdd] = minus(13).split('-').map(Number);
+    const birth = `${ty - 12}-${String(tm).padStart(2, '0')}-${String(tdd).padStart(2, '0')}`;
+    await call(`spaces/${sp.id}`, { method: 'PATCH', headers: h, body: { settings: { birth, start_age: 12, track_from: trackFrom } } });
+    st = (await call('prayer', { headers: h })).body;
+    assert.equal(st.setup.ready, true);
+    assert.equal(st.setup.computed, 10);
+    assert.equal(st.left, 50);
+    assert.equal(st.unmarked.length, 3, "3 kun belgilanmagan, lekin qarzga qo'shilmagan");
+    // Bugun bomdod o'qilmadi → +1; ikki kun oldingi kun hammasi o'qildi
+    st = (await call('prayer/log', { method: 'POST', headers: h, body: { prayer: 'fajr', status: 'missed' } })).body;
+    assert.equal(st.left, 51);
+    st = (await call('prayer/day', { method: 'POST', headers: h, body: { day: minus(2), status: 'prayed' } })).body;
+    assert.equal(st.unmarked.length, 2);
+    assert.equal(st.left, 51);
+    // Qazo o'qildi va bekor qilindi
+    st = (await call('prayer/qaza', { method: 'POST', headers: h, body: { prayer: 'asr' } })).body;
+    assert.equal(st.left, 50);
+    assert.equal(st.made, 1);
+    st = (await call('prayer/qaza', { method: 'DELETE', headers: h, query: { prayer: 'asr' } })).body;
+    assert.equal(st.made, 0);
+    // Qo'lda yozilgan son hisobni almashtiradi
+    await call(`spaces/${sp.id}`, { method: 'PATCH', headers: h, body: { settings: { base_isha: 100 } } });
+    st = (await call('prayer', { headers: h })).body;
+    assert.equal(st.rows.find((r) => r.prayer === 'isha').left, 100);
+    assert.equal((await call('prayer/log', { method: 'POST', headers: h, body: { prayer: 'witr', status: 'prayed' } })).statusCode, 400);
   });
 
   await closeDb();

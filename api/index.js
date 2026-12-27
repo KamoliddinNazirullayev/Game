@@ -19,6 +19,7 @@ import bot from './_routes/bot.js';
 import cron from './_routes/cron.js';
 import spaces, { items, clientsRoute, leads, money, debts, planned } from './_routes/spaces.js';
 import overview from './_routes/overview.js';
+import prayer from './_routes/prayer.js';
 
 // Bitta serverless funksiya: barcha /api/* so'rovlari vercel.json orqali shu yerga keladi.
 // public = o'z autentifikatsiyasiga ega (sessiya, Telegram webhook siri, cron siri).
@@ -47,6 +48,7 @@ const ROUTES = {
   debts: { handler: debts },
   planned: { handler: planned },
   overview: { handler: overview },
+  prayer: { handler: prayer },
 };
 
 export function routePath(req) {

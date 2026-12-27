@@ -558,6 +558,34 @@ export const MIGRATIONS = [
       'ALTER TABLE lifeos.money_entries ADD COLUMN IF NOT EXISTS debt_id INT REFERENCES lifeos.debts(id)',
     ],
   },
+  {
+    version: 14,
+    name: 'prayer',
+    statements: [
+      // Namoz: kunlik belgilar va o'qilgan qazolar. Qarz = boshlang'ich (sozlamadan) + o'qilmagan − o'qilgan qazo.
+      'ALTER TABLE lifeos.spaces DROP CONSTRAINT IF EXISTS spaces_kind_check',
+      "ALTER TABLE lifeos.spaces ADD CONSTRAINT spaces_kind_check CHECK (kind IN ('agency','product','content','launch','finance','habits','goals','family','tools','learning','basic','prayer'))",
+      `INSERT INTO lifeos.spaces (key, name, grp, kind, color, icon, sort_order)
+        SELECT 'namoz', 'Namoz', 'hayot', 'prayer', '#14B8A6', '☾', COALESCE((SELECT MAX(sort_order) FROM lifeos.spaces WHERE grp = 'hayot'), 0) + 1
+        WHERE NOT EXISTS (SELECT 1 FROM lifeos.spaces WHERE kind = 'prayer')
+        ON CONFLICT (key) DO NOTHING`,
+      `CREATE TABLE IF NOT EXISTS lifeos.prayer_log (
+        day DATE NOT NULL,
+        prayer TEXT NOT NULL CHECK (prayer IN ('fajr','dhuhr','asr','maghrib','isha')),
+        status TEXT NOT NULL CHECK (status IN ('prayed','missed')),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (day, prayer)
+      )`,
+      `CREATE TABLE IF NOT EXISTS lifeos.prayer_qaza (
+        id SERIAL PRIMARY KEY,
+        prayer TEXT NOT NULL CHECK (prayer IN ('fajr','dhuhr','asr','maghrib','isha')),
+        n INT NOT NULL DEFAULT 1 CHECK (n BETWEEN 1 AND 1000),
+        day DATE NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )`,
+      'CREATE INDEX IF NOT EXISTS prayer_qaza_day ON lifeos.prayer_qaza (day)',
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;
