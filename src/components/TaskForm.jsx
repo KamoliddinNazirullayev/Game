@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, confirmAction } from '../api.js';
 import { longDate, minutesLabel, localToday } from '../format.js';
 import More from './More.jsx';
+import { useSpaces, TASK_KINDS } from '../spaces.js';
 
 const STATUS = { inbox: 'Inbox', planned: 'Rejalashtirilgan', in_progress: 'Bajarilmoqda', done: 'Bajarildi', cancelled: 'Bekor qilindi' };
 const PRIORITIES = [[1, 'Yuqori'], [2, "O'rta"], [3, 'Past']];
@@ -14,8 +15,9 @@ export default function TaskForm({ task, areas, onSaved, onClose }) {
   const [f, setF] = useState({
     title: task.title, description: task.description || '', area_id: String(task.area_id || ''), goal_id: String(task.goal_id || ''),
     project_id: String(task.project_id || ''), priority: task.priority, due_date: task.due_date || '', estimate_min: String(task.estimate_min || ''), status: task.status,
-    kind: task.kind || 'outcome',
+    kind: task.kind || 'outcome', space_id: String(task.space_id || ''),
   });
+  const spaces = (useSpaces() || []).filter((sp) => TASK_KINDS.includes(sp.kind));
   const [minutes, setMinutes] = useState('');
   const [error, setError] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -36,7 +38,7 @@ export default function TaskForm({ task, areas, onSaved, onClose }) {
         body: {
           title: f.title, description: f.description, priority: Number(f.priority), status: f.status, kind: f.kind,
           due_date: f.due_date || null, estimate_min: f.estimate_min ? Number(f.estimate_min) : null,
-          area_id: f.area_id ? Number(f.area_id) : null, goal_id: f.goal_id ? Number(f.goal_id) : null, project_id: f.project_id ? Number(f.project_id) : null,
+          area_id: f.area_id ? Number(f.area_id) : null, space_id: f.space_id ? Number(f.space_id) : null, goal_id: f.goal_id ? Number(f.goal_id) : null, project_id: f.project_id ? Number(f.project_id) : null,
         },
       });
       onSaved();
@@ -76,14 +78,21 @@ export default function TaskForm({ task, areas, onSaved, onClose }) {
         <label className="field"><span>Vazifa</span><input value={f.title} onChange={set('title')} required maxLength={200} /></label>
         <div className="field-row">
           <label className="field"><span>Muddat</span><input type="date" value={f.due_date} onChange={set('due_date')} /></label>
+          <label className="field"><span>Bo'lim</span>
+            <select value={f.space_id} onChange={set('space_id')}>
+              <option value="">Umumiy</option>
+              {spaces.map((sp) => <option key={sp.id} value={sp.id}>{sp.name}</option>)}
+            </select>
+          </label>
+        </div>
+        <label className="field"><span>Taxminiy vaqt, daq</span><input value={f.estimate_min} onChange={set('estimate_min')} inputMode="numeric" placeholder="Masalan 10 yoki 90" /></label>
+        <More label="holat, maqsad, loyiha, izoh">
           <label className="field"><span>Maqsad</span>
             <select value={f.goal_id} onChange={set('goal_id')}>
               <option value="">Maqsadsiz</option>
               {goals.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
             </select>
           </label>
-        </div>
-        <More label="holat, vaqt, loyiha, yo'nalish, izoh">
           <div className="field-row">
             <label className="field"><span>Holat</span>
               <select value={f.status} onChange={set('status')}>{Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
@@ -92,7 +101,6 @@ export default function TaskForm({ task, areas, onSaved, onClose }) {
               <select value={f.priority} onChange={set('priority')}>{PRIORITIES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
             </label>
           </div>
-          <label className="field"><span>Taxminiy vaqt, daq</span><input value={f.estimate_min} onChange={set('estimate_min')} inputMode="numeric" placeholder="Ixtiyoriy" /></label>
           <label className="field"><span>Turi</span>
             <select value={f.kind} onChange={set('kind')}>
               <option value="outcome">Natija — maqsadni oldinga suradi</option>
@@ -107,12 +115,12 @@ export default function TaskForm({ task, areas, onSaved, onClose }) {
               </select>
             </label>
           )}
-          <label className="field"><span>Yo'nalish</span>
+          {areas.length > 0 && <label className="field"><span>Yo'nalish</span>
             <select value={f.area_id} onChange={set('area_id')}>
               <option value="">Tanlanmagan</option>
               {areas.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
-          </label>
+          </label>}
           <label className="field"><span>Izoh</span><textarea value={f.description} onChange={set('description')} maxLength={4000} /></label>
         </More>
         {error && <p className="error">{error}</p>}
