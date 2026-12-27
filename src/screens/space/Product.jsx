@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api } from '../../api.js';
 import { money, num } from '../../spaces.js';
-import { SpaceHead, SpaceTasks, MoneyPanel, Kpi, ItemList } from '../../components/ui.jsx';
+import { SpaceHead, SpaceTasks, MoneyPanel, Kpi } from '../../components/ui.jsx';
 import Sheet from '../../components/Sheet.jsx';
 import { saveSetting } from '../SpacePage.jsx';
 
-/** Mahsulot shabloni (Daraja Mock): sotuvlar, tushum, reklama, 1 mijoz narxi, foyda; vazifalar, kanal mavzulari, moliya. */
+/** Mahsulot shabloni (Daraja Mock): sotuvlar, tushum, reklama, 1 mijoz narxi, foyda; vazifalar va moliya. */
 export default function Product({ space }) {
   const [s, setS] = useState(null);
   const [goal, setGoal] = useState(false);
@@ -32,15 +32,8 @@ export default function Product({ space }) {
         <Kpi label="1 mijoz narxi (CAC)" value={cac ? money(cac) : '—'} sub={cac ? `${money(s.ads)} ÷ ${sales}` : 'reklama ÷ sotuv'} />
         <Kpi label="Foyda" value={money(s?.profit, { sign: true })} tone={(s?.profit || 0) < 0 ? 'neg' : 'pos'} sub="tushum − xarajat" />
       </div>
-      <div className="hub-grid three">
+      <div className="hub-grid even">
         <SpaceTasks space={space} />
-        <ItemList space={space} kind="topic" title="Kanal uchun mavzular" placeholder="Yangi mavzu…" empty="Post g'oyalari shu yerda turadi."
-          render={(it, { patch }) => (
-            <>
-              <span className={`grow ${it.done_at ? 'muted' : ''}`}>{it.title}</span>
-              <button className="pill" onClick={() => patch({ done: !it.done_at })}>{it.done_at ? 'chiqdi ✓' : "g'oya"}</button>
-            </>
-          )} />
         <MoneyPanel space={space} product onChange={load} />
       </div>
       {goal && <TargetForm space={space} onClose={() => setGoal(false)} />}
