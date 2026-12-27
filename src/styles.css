@@ -1071,3 +1071,4 @@ button.pill { cursor: pointer; }
 .prayer-rows, .prayer-days { list-style: none; margin: 8px 0; padding: 0; }
 .prayer-rows li, .prayer-days li { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); }
 .prayer-manual { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
+.check-line { display: flex !important; justify-content: flex-start; text-align: left; } .check-line input { width: auto !important; flex: 0 0 auto; margin: 0; }
