@@ -39,7 +39,7 @@ function readSettings(v, current = {}) {
     if (!/^[a-z_]{1,32}$/.test(k)) continue;
     if (val === null || val === '') delete out[k];
     else if (typeof val === 'number' && Number.isFinite(val)) out[k] = val;
-    else if (typeof val === 'string') out[k] = val.slice(0, 200);
+    else if (typeof val === 'string') out[k] = val.slice(0, k === 'split' ? 600 : 200);
   }
   return out;
 }
@@ -132,6 +132,7 @@ function crud({ table, fields, order, extraSelect = '' }) {
         if (req.query.space_id) { params.push(int(req.query.space_id, 1, 1e9)); where += ` AND x.space_id = $${params.length}`; }
         if (req.query.kind && table === 'items') { params.push(oneOf(req.query.kind, ITEM_KINDS)); where += ` AND x.kind = $${params.length}`; }
         if (req.query.parent_id && table === 'items') { params.push(int(req.query.parent_id, 1, 1e9)); where += ` AND x.parent_id = $${params.length}`; }
+        if (table === 'planned') where += req.query.done === '1' ? '' : ' AND x.done_at IS NULL';
         if (req.query.id && table === 'items') { params.push(int(req.query.id, 1, 1e9)); where += ` AND x.id = $${params.length}`; }
         const rows = await query(`SELECT x.*${extraSelect} FROM lifeos.${table} x WHERE ${where} ORDER BY ${order} LIMIT 500`, params);
         return res.status(200).json({ [table]: rows });
@@ -154,7 +155,7 @@ function crud({ table, fields, order, extraSelect = '' }) {
     if (req.method === 'PATCH') {
       const vals = {};
       for (const c of cols) if (c in body) vals[c] = fields[c].read(body[c], { ...cur, ...body });
-      if (table === 'items' && 'done' in body) vals.done_at = body.done ? new Date().toISOString() : null;
+      if ((table === 'items' || table === 'planned') && 'done' in body) vals.done_at = body.done ? new Date().toISOString() : null;
       const keys = Object.keys(vals);
       if (!keys.length) return res.status(200).json({ item: cur });
       const touch = table === 'clients' ? '' : ', updated_at = now()';
@@ -198,6 +199,33 @@ export const clients = crud({
     pay_day: { read: (v) => (v === null || v === undefined || v === '' ? null : int(v, 1, 28)) },
     currency: { read: (v) => oneOf(v, CURRENCIES, 'usd') },
     method: { read: (v) => oneOf(v, METHODS, 'bank') },
+  },
+});
+
+/** Qarz: qoldiq = boshlang'ich + harakatlar. Men qarzdorman (owe): olganim +, qaytarganim −. Men berganman (lent): aksincha. */
+export const debts = crud({
+  table: 'debts',
+  order: 'x.id',
+  extraSelect: `, (SELECT COALESCE(SUM(CASE WHEN m.kind = 'debt_in' THEN m.amount_orig ELSE -m.amount_orig END), 0)::float
+      FROM lifeos.money_entries m WHERE m.debt_id = x.id AND m.voided_at IS NULL) AS moved`,
+  fields: {
+    person: t(120, true),
+    direction: { required: true, read: (v) => oneOf(v, ['owe', 'lent']) },
+    start_orig: { read: (v) => num(v ?? 0, { min: 0, max: 1e13 }) },
+    currency: { read: (v) => oneOf(v, ['usd', 'uzs'], 'uzs') },
+    note: t(300),
+  },
+});
+
+export const planned = crud({
+  table: 'planned',
+  order: 'x.due_day NULLS LAST, x.id',
+  fields: {
+    title: t(160, true),
+    amount_orig: { read: (v) => (v === null || v === undefined || v === '' ? null : num(v, { min: 0.01, max: 1e13 })) },
+    currency: { read: (v) => oneOf(v, ['usd', 'uzs'], 'uzs') },
+    category: t(60),
+    due_day: d,
   },
 });
 
@@ -301,7 +329,7 @@ export const leads = crud({
 /** Hisob sanasi: mijoz to'lovi qaysi oy uchun bo'lsa, o'sha oyga yoziladi (28-dekabrda yanvar uchun → yanvar). Kassa esa kelgan kuni. */
 export const ACC_DAY = (a = '') => `(CASE WHEN ${a}kind = 'income' AND ${a}period IS NOT NULL THEN (${a}period || '-01')::date ELSE ${a}day END)`;
 
-const MONEY_SELECT = `SELECT m.id, m.space_id, m.day, m.kind, m.amount::float AS amount, m.amount_orig::float AS amount_orig, m.currency, m.method, m.rate::float AS rate, m.period, m.category, m.note, m.qty, m.client_id, m.peer_id, c.name AS client_name,
+const MONEY_SELECT = `SELECT m.id, m.space_id, m.day, m.kind, m.amount::float AS amount, m.amount_orig::float AS amount_orig, m.currency, m.method, m.rate::float AS rate, m.period, m.category, m.note, m.qty, m.client_id, m.peer_id, m.debt_id, c.name AS client_name,
   s.name AS space_name, s.color AS space_color, ps.id AS peer_space_id, ps.name AS peer_space_name, ps.color AS peer_space_color
   FROM lifeos.money_entries m JOIN lifeos.spaces s ON s.id = m.space_id
   LEFT JOIN lifeos.money_entries p ON p.id = m.peer_id
@@ -312,7 +340,7 @@ const MONEY_SELECT = `SELECT m.id, m.space_id, m.day, m.kind, m.amount::float AS
 /** Kassa: valyuta va usul bo'yicha qoldiq (asl summada). spaceId bo'lmasa, hammasi. */
 export async function cashBy(spaceId) {
   const rows = await query(
-    `SELECT currency, method, SUM(CASE WHEN kind IN ('income','transfer_in') THEN amount_orig ELSE -amount_orig END)::float AS balance
+    `SELECT currency, method, SUM(CASE WHEN kind IN ('income','transfer_in','debt_in') THEN amount_orig ELSE -amount_orig END)::float AS balance
      FROM lifeos.money_entries WHERE voided_at IS NULL ${spaceId ? 'AND space_id = $1' : ''} GROUP BY currency, method ORDER BY currency DESC, method`,
     spaceId ? [spaceId] : [],
   );
@@ -345,7 +373,8 @@ export async function moneySummary(from, to) {
   const rows = await query(
     `SELECT space_id,
        COALESCE(SUM(amount) FILTER (WHERE kind = 'income'), 0)::float AS income,
-       COALESCE(SUM(amount) FILTER (WHERE kind = 'expense'), 0)::float AS expense,
+       COALESCE(SUM(amount) FILTER (WHERE kind = 'expense' AND category IS DISTINCT FROM 'Dividend'), 0)::float AS expense,
+       COALESCE(SUM(amount) FILTER (WHERE kind = 'expense' AND category = 'Dividend'), 0)::float AS dividend,
        COALESCE(SUM(amount) FILTER (WHERE kind = 'transfer_in'), 0)::float AS transfer_in,
        COALESCE(SUM(amount) FILTER (WHERE kind = 'transfer_out'), 0)::float AS transfer_out,
        COALESCE(SUM(qty) FILTER (WHERE kind = 'income'), 0)::int AS sales,
@@ -359,11 +388,33 @@ export async function moneySummary(from, to) {
 /** Bo'lim hisobidagi qoldiq: barcha kirimlar minus chiqimlar, boshlang'ich qoldiq bilan. */
 export async function balanceOf(space) {
   const [r] = await query(
-    `SELECT COALESCE(SUM(CASE WHEN kind IN ('income','transfer_in') THEN amount ELSE -amount END), 0)::float AS b
+    `SELECT COALESCE(SUM(CASE WHEN kind IN ('income','transfer_in','debt_in') THEN amount ELSE -amount END), 0)::float AS b
      FROM lifeos.money_entries WHERE voided_at IS NULL AND space_id = $1`,
     [space.id],
   );
-  return r.b + (Number(space.settings?.opening_balance) || 0);
+  const rate = Number(space.settings?.opening_uzs) ? await latestRate() : null;
+  return r.b + (Number(space.settings?.opening_balance) || 0) + (rate ? Number(space.settings.opening_uzs) / rate : 0);
+}
+
+/** So'mdagi ko'rinish: so'm yozuvlar asl summada, dollar yozuvlar oxirgi kurs bilan. */
+async function uzsView(space, from, to, rate) {
+  const v = (a = '') => `(CASE WHEN ${a}currency = 'uzs' THEN ${a}amount_orig ELSE ${a}amount * ${Number(rate)} END)`;
+  const [sum] = await query(
+    `SELECT
+       COALESCE(SUM(${v()}) FILTER (WHERE kind = 'income' AND ${ACC_DAY()} >= $2 AND ${ACC_DAY()} < $3), 0)::float AS income,
+       COALESCE(SUM(${v()}) FILTER (WHERE kind = 'expense' AND ${ACC_DAY()} >= $2 AND ${ACC_DAY()} < $3), 0)::float AS expense,
+       COALESCE(SUM(${v()}) FILTER (WHERE kind = 'transfer_in' AND ${ACC_DAY()} >= $2 AND ${ACC_DAY()} < $3), 0)::float AS transfer_in,
+       COALESCE(SUM(${v()}) FILTER (WHERE kind = 'transfer_out' AND ${ACC_DAY()} >= $2 AND ${ACC_DAY()} < $3), 0)::float AS transfer_out,
+       COALESCE(SUM(CASE WHEN kind IN ('income','transfer_in','debt_in') THEN ${v()} ELSE -${v()} END), 0)::float AS balance
+     FROM lifeos.money_entries WHERE voided_at IS NULL AND space_id = $1`,
+    [space.id, from, to],
+  );
+  const byCat = await query(
+    `SELECT COALESCE(NULLIF(category, ''), 'Boshqa') AS category, SUM(${v()})::float AS amount, COUNT(*)::int AS n
+     FROM lifeos.money_entries WHERE voided_at IS NULL AND space_id = $1 AND kind = 'expense' AND day >= $2 AND day < $3
+     GROUP BY 1 ORDER BY 2 DESC`, [space.id, from, to]);
+  sum.balance += (Number(space.settings?.opening_uzs) || 0) + (Number(space.settings?.opening_balance) || 0) * Number(rate);
+  return { ...sum, by_category: byCat, rate: Number(rate) };
 }
 
 export async function money(req, res, [idPart]) {
@@ -405,17 +456,26 @@ export async function money(req, res, [idPart]) {
            GROUP BY 1, 2 ORDER BY 3 DESC`, [space.id, from, to]);
         for (const r of extra.by_client) r.profit = r.amount - r.expense;
         extra.cash = await cashBy(space.id);
+        const r = await latestRate();
+        if (r && space.kind === 'finance') extra.uzs = await uzsView(space, from, to, r);
       }
       return res.status(200).json({
         month, entries, ...extra, rate: await latestRate(),
-        summary: space ? (sum[space.id] || { income: 0, expense: 0, transfer_in: 0, transfer_out: 0, sales: 0, ads: 0, profit: 0 }) : sum,
+        summary: space ? (sum[space.id] || { income: 0, expense: 0, dividend: 0, transfer_in: 0, transfer_out: 0, sales: 0, ads: 0, profit: 0 }) : sum,
         balance: space ? await balanceOf(space) : undefined,
         cash_all: space ? undefined : await cashBy(null),
       });
     }
     if (req.method === 'POST') {
       const sid = await spaceId(body.space_id);
-      const kind = oneOf(body.kind, ['income', 'expense']);
+      const kind = oneOf(body.kind, ['income', 'expense', 'debt_in', 'debt_out']);
+      let debtId = null;
+      if (kind.startsWith('debt')) {
+        debtId = int(body.debt_id, 1, 1e9);
+        const [dbt] = await query('SELECT id, currency FROM lifeos.debts WHERE id = $1 AND space_id = $2 AND archived_at IS NULL', [debtId, sid]);
+        if (!dbt) throw new HttpError(400, 'Qarz topilmadi');
+        body.currency = dbt.currency;
+      }
       const a = readAmount(body);
       const when = isoDate(body.day, { required: false }) || day;
       const clientIdV = body.client_id ? int(body.client_id, 1, 1e9) : null;
@@ -426,10 +486,10 @@ export async function money(req, res, [idPart]) {
       // Mijoz to'lovi qaysi oy uchun: berilmasa, to'langan kunning oyi
       const period = clientIdV && kind === 'income' ? (/^\d{4}-\d{2}$/.test(body.period || '') ? body.period : when.slice(0, 7)) : null;
       const [row] = await query(
-        `INSERT INTO lifeos.money_entries (space_id, day, kind, amount, amount_orig, currency, method, rate, category, note, qty, client_id, period)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
-        [sid, when, kind, a.usd, a.orig, a.currency, a.method, a.rate, text(body.category, { max: 60, required: false }),
-          text(body.note, { max: 300, required: false }), body.qty ? int(body.qty, 0, 1e6) : null, clientIdV, period],
+        `INSERT INTO lifeos.money_entries (space_id, day, kind, amount, amount_orig, currency, method, rate, category, note, qty, client_id, period, debt_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+        [sid, when, kind, a.usd, a.orig, a.currency, a.method, a.rate, debtId ? 'Qarz' : text(body.category, { max: 60, required: false }),
+          text(body.note, { max: 300, required: false }), body.qty ? int(body.qty, 0, 1e6) : null, clientIdV, period, debtId],
       );
       return res.status(201).json({ id: row.id });
     }

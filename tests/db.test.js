@@ -962,5 +962,45 @@ test('DB', { skip }, async (t) => {
     assert.equal(ov.projects.find((p) => p.key === 'masterclass').kpi, '1 epizod · 0 chiqdi');
   });
 
+  await t.test("finance: so'mda ko'rinish, qarz kirim/xarajatga kirmaydi, rejali to'lov, dividend foydadan tashqari", async () => {
+    const h = cookie();
+    const spaces = (await call('spaces', { headers: h })).body.spaces;
+    const fin = spaces.find((s) => s.kind === 'finance');
+    const syn = spaces.find((s) => s.key === 'synonym');
+    const q = { space_id: String(fin.id) };
+    const before = (await call('money', { headers: h, query: q })).body;
+    await call('money', { method: 'POST', headers: h, body: { space_id: fin.id, kind: 'expense', amount: 50000, currency: 'uzs', method: 'cash', rate: 12500, category: 'Ovqat' } });
+    // Qarz: 1 000 000 olindi (kassaga kirdi), 400 000 qaytarildi
+    const debt = (await call('debts', { method: 'POST', headers: h, body: { space_id: fin.id, person: 'Bank', direction: 'owe', currency: 'uzs' } })).body.item;
+    assert.equal((await call('money', { method: 'POST', headers: h, body: { space_id: fin.id, kind: 'debt_in', debt_id: debt.id, amount: 1000000, method: 'bank', rate: 12500 } })).statusCode, 201);
+    await call('money', { method: 'POST', headers: h, body: { space_id: fin.id, kind: 'debt_out', debt_id: debt.id, amount: 400000, method: 'bank', rate: 12500 } });
+    const ds = (await call('debts', { headers: h, query: q })).body.debts;
+    const dd = ds.find((x) => x.id === debt.id);
+    assert.equal(Number(dd.start_orig) + dd.moved, 600000);
+    // Eski qarz: kassaga tegmaydi
+    const old = (await call('debts', { method: 'POST', headers: h, body: { space_id: fin.id, person: 'Do\u2018st', direction: 'lent', currency: 'uzs', start_orig: 200000 } })).body.item;
+    assert.equal(Number(old.start_orig), 200000);
+    const after = (await call('money', { headers: h, query: q })).body;
+    assert.equal(after.summary.income, before.summary.income, 'qarz kirim emas');
+    assert.equal(Math.round(after.summary.expense - before.summary.expense), 4, 'faqat ovqat xarajati');
+    assert.ok(after.uzs, "so'm ko'rinishi bor");
+    assert.equal(Math.round(after.uzs.balance - before.uzs.balance), 1000000 - 400000 - 50000);
+    assert.ok(after.uzs.by_category.find((c) => c.category === 'Ovqat').amount >= 50000);
+    // Rejali to'lov: ro'yxatda, to'langach yo'qoladi
+    const pl = (await call('planned', { method: 'POST', headers: h, body: { space_id: fin.id, title: "To'lov", amount_orig: 300000 } })).body.item;
+    assert.equal((await call('planned', { headers: h, query: q })).body.planned.length, 1);
+    await call(`planned/${pl.id}`, { method: 'PATCH', headers: h, body: { done: true } });
+    assert.equal((await call('planned', { headers: h, query: q })).body.planned.length, 0);
+    // Agentlik: dividend xarajat emas, foydani kamaytirmaydi
+    const sq = { space_id: String(syn.id) };
+    const a0 = (await call('money', { headers: h, query: sq })).body.summary;
+    await call('money', { method: 'POST', headers: h, body: { space_id: syn.id, kind: 'expense', amount: 100, category: 'Dividend' } });
+    await call('money', { method: 'POST', headers: h, body: { space_id: syn.id, kind: 'expense', amount: 30 } });
+    const a1 = (await call('money', { headers: h, query: sq })).body.summary;
+    assert.equal(a1.dividend - a0.dividend, 100);
+    assert.equal(a1.expense - a0.expense, 30, 'turi yo\u2018q xarajat ham hisobga kiradi');
+    assert.equal(a0.profit - a1.profit, 30);
+  });
+
   await closeDb();
 });

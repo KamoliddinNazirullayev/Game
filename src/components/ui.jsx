@@ -166,7 +166,7 @@ export function MoneyPanel({ space, product = false, onChange, title }) {
   );
 }
 
-const KIND_TEXT = { income: 'Tushum', expense: 'Xarajat', transfer_in: "O'tkazma keldi", transfer_out: "O'tkazma ketdi" };
+const KIND_TEXT = { income: 'Tushum', expense: 'Xarajat', transfer_in: "O'tkazma keldi", transfer_out: "O'tkazma ketdi", debt_in: 'Qarz: pul keldi', debt_out: 'Qarz: pul ketdi' };
 
 export function EntryList({ entries, onChanged, showSpace = false }) {
   async function remove(e) {
@@ -178,7 +178,7 @@ export function EntryList({ entries, onChanged, showSpace = false }) {
   return (
     <ul className="entries">
       {entries.map((e) => {
-        const plus = e.kind === 'income' || e.kind === 'transfer_in';
+        const plus = e.kind === 'income' || e.kind === 'transfer_in' || e.kind === 'debt_in';
         const peer = e.peer_space_name ? suffix(e.peer_space_name, plus ? 'dan' : 'ga') : '';
         return (
           <li key={e.id}>
@@ -187,7 +187,7 @@ export function EntryList({ entries, onChanged, showSpace = false }) {
               <span className="muted small"> · {shortDate(e.day)}{e.client_name && e.period && e.period !== String(e.day).slice(0, 7) ? ` · ${monthShort(e.period)} uchun` : ''}{e.client_name && e.note ? ` · ${e.note}` : ''}{!e.client_name && e.category && e.note ? ` · ${e.category}` : ''}{e.qty ? ` · ${e.qty} ta` : ''} · {METHOD_LABEL[e.method] || 'naqdsiz'}</span>
             </span>
             <span className="entry-amt">
-              <b className={e.kind === 'income' ? 'pos' : e.kind.startsWith('transfer') ? 'muted' : ''}>{plus ? '+' : '\u2212'}{e.currency === 'uzs' ? som(e.amount_orig) : money(e.amount).replace('\u2212', '')}</b>
+              <b className={e.kind === 'income' ? 'pos' : e.kind.startsWith('transfer') || e.kind.startsWith('debt') ? 'muted' : ''}>{plus ? '+' : '\u2212'}{e.currency === 'uzs' ? som(e.amount_orig) : money(e.amount).replace('\u2212', '')}</b>
               {e.currency === 'uzs' && <span className="muted small">≈ {money(e.amount)}</span>}
             </span>
             <button className="icon-btn small-x" onClick={() => remove(e)} aria-label="Bekor qilish">✕</button>
@@ -231,6 +231,11 @@ export function AmountFields({ f, setF, rate, label = 'Summa' }) {
   );
 }
 
+/** Shaxsiy xarajat turlari (jadvalda haqiqatda ishlatilganlari). */
+export const PERSONAL_EXPENSE = ['Ovqat', 'Taksi', 'Uy', 'Oila', 'Xarid va kiyim', 'Sport', "Ta'lim", 'Dam olish', 'Obunalar', 'Shaxsiy', 'Boshqa'];
+/** Agentlik xarajat turlari. "Dividend" foydaga kirmaydi, alohida ko'rsatiladi. */
+export const AGENCY_EXPENSE = ['Obunalar', 'Oyliklar', 'Marketing', "Ta'lim", 'Taksi', 'Mijoz xarajatlari', 'Arenda', 'Dividend', 'Boshqa'];
+
 export function MoneyForm({ space, kind: initKind = 'income', product = false, clients, client, defaultClientId, onClose, onSaved }) {
   const thisMonth = localToday().slice(0, 7);
   const [rate, setRate] = useState('');
@@ -248,7 +253,7 @@ export function MoneyForm({ space, kind: initKind = 'income', product = false, c
   const personal = space.kind === 'finance';
   const cats = f.kind === 'income'
     ? (product ? ['Sotuv'] : personal ? ['Maosh', 'Dividend', 'Boshqa'] : ["Mijoz to'lovi", 'Bir martalik ish', 'Boshqa'])
-    : (personal ? ['Uy', 'Ovqat', 'Transport', "Sog'liq", "O'qish", 'Oila', 'Boshqa'] : ['Reklama', 'Xodim', 'Servislar', 'Kreativ', 'Ofis', 'Soliq', 'Boshqa']);
+    : (personal ? PERSONAL_EXPENSE : space.kind === 'agency' ? AGENCY_EXPENSE : ['Reklama', 'Xodim', 'Servislar', 'Kreativ', 'Ofis', 'Soliq', 'Boshqa']);
   async function save(e) {
     e.preventDefault();
     setError('');
