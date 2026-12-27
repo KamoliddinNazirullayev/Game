@@ -5,6 +5,7 @@ import { useTimer, useElapsed, startTimer, stopTimer } from '../timer.js';
 import { useSpaces, changed, money } from '../spaces.js';
 import { AddLine, useAddTask, TaskList, Panel, SpaceChip } from '../components/ui.jsx';
 import Sheet from '../components/Sheet.jsx';
+import { TodayPrayers } from './space/Prayer.jsx';
 
 const CHECK = <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2.2" /></svg>;
 const BIG = 30; // daqiqa: shundan katta ish "katta ish" hisoblanadi
@@ -45,6 +46,11 @@ export default function TodayHub() {
   const learning = spaces.find((s) => s.kind === 'learning');
   const family = spaces.find((s) => s.kind === 'family');
   const finance = spaces.find((s) => s.kind === 'finance');
+  const prayerSp = spaces.find((s) => s.kind === 'prayer');
+  const [prayer, setPrayer] = useState(null);
+  useEffect(() => {
+    if (prayerSp) api('prayer').then(setPrayer).catch(() => setPrayer(null));
+  }, [prayerSp?.id, prayerSp?.settings]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (learning) api(`tasks?view=open&space_id=${learning.id}`).then((d) => setSide((x) => ({ ...x, learn: d.tasks[0] || null }))).catch(() => {});
     if (family) api(`items?space_id=${family.id}&kind=date`).then((d) => setSide((x) => ({ ...x, dates: d.items }))).catch(() => {});
@@ -131,6 +137,11 @@ export default function TodayHub() {
         </div>
 
         <div className="hub-col side">
+          {prayer?.setup?.ready && (
+            <Panel title="Namoz" right={<a href={`#/s/${prayerSp.key}`}>{prayer.left.toLocaleString('ru-RU').replace(/\u00a0/g, ' ')} qazo ›</a>}>
+              <div style={{ '--c': prayerSp.color }}><TodayPrayers state={prayer} onState={setPrayer} compact /></div>
+            </Panel>
+          )}
           <Panel title="Odatlar" right={todays.length ? `${todays.filter((h) => h.today_status === 'done').length} / ${todays.length}` : <a href="#/s/habits">ochish ›</a>}>
             {habits === null ? <p className="muted small">Yuklanmoqda…</p> : todays.length === 0 ? (
               <p className="muted small">{habits.length ? "Bugun rejada odat yo'q." : <a href="#/s/habits">Odat qo'shish ›</a>}</p>

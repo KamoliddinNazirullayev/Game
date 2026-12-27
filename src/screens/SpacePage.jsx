@@ -13,8 +13,9 @@ import Family from './space/Family.jsx';
 import Tools from './space/Tools.jsx';
 import Learning from './space/Learning.jsx';
 import Basic from './space/Basic.jsx';
+import Prayer from './space/Prayer.jsx';
 
-const PAGES = { agency: Agency, product: Product, content: Content, launch: Launch, finance: Finance, habits: HabitsSpace, goals: GoalsSpace, family: Family, tools: Tools, learning: Learning, basic: Basic };
+const PAGES = { agency: Agency, product: Product, content: Content, launch: Launch, finance: Finance, habits: HabitsSpace, goals: GoalsSpace, family: Family, tools: Tools, learning: Learning, basic: Basic, prayer: Prayer };
 
 export default function SpacePage({ spaceKey, sub }) {
   const spaces = useSpaces();

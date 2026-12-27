@@ -42,7 +42,7 @@ export const GROUPS = [['ish', 'Ish'], ['hayot', 'Hayot'], ['baza', 'Baza']];
 export const KIND_LABEL = {
   agency: 'agentlik', product: 'mahsulot', content: 'kontent', launch: 'yangi loyiha', finance: 'shaxsiy hamyon',
   habits: 'har kungi odatlar', goals: 'yil maqsadlari', family: 'kichik va sodda', tools: 'shablonlar va hujjatlar',
-  learning: "o'rganish yo'li", basic: "oddiy bo'lim",
+  learning: "o'rganish yo'li", basic: "oddiy bo'lim", prayer: 'namoz va qazo',
 };
 
 /** Bugungi ishlar, vazifa qo'shish va boshqalar shu bo'limlarga vazifa biriktiradi (odat, maqsad, moliya o'z ma'lumotiga ega). */
