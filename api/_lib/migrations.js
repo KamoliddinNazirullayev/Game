@@ -490,6 +490,28 @@ export const MIGRATIONS = [
         WHERE g.space_id IS NULL AND s.key = m.key AND g.title ILIKE '%' || m.word || '%'`,
     ],
   },
+  {
+    version: 11,
+    name: 'agency_money',
+    statements: [
+      // Mijoz: oylik to'lov valyutasi va usuli; to'lov kuni (bo'sh bo'lsa bo'lim sozlamasi, odatda 5-sana)
+      'ALTER TABLE lifeos.clients ADD COLUMN IF NOT EXISTS pay_day SMALLINT CHECK (pay_day BETWEEN 1 AND 28)',
+      "ALTER TABLE lifeos.clients ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'usd' CHECK (currency IN ('usd','uzs'))",
+      "ALTER TABLE lifeos.clients ADD COLUMN IF NOT EXISTS method TEXT NOT NULL DEFAULT 'bank' CHECK (method IN ('cash','bank'))",
+      // Pul yozuvi: asl summa va valyuta, kurs, naqd/naqdsiz; amount esa dollar ekvivalenti (yig'indilar uchun)
+      "ALTER TABLE lifeos.money_entries ADD COLUMN IF NOT EXISTS currency TEXT NOT NULL DEFAULT 'usd' CHECK (currency IN ('usd','uzs'))",
+      "ALTER TABLE lifeos.money_entries ADD COLUMN IF NOT EXISTS method TEXT NOT NULL DEFAULT 'bank' CHECK (method IN ('cash','bank'))",
+      'ALTER TABLE lifeos.money_entries ADD COLUMN IF NOT EXISTS amount_orig NUMERIC',
+      'ALTER TABLE lifeos.money_entries ADD COLUMN IF NOT EXISTS rate NUMERIC',
+      'ALTER TABLE lifeos.money_entries ADD COLUMN IF NOT EXISTS period TEXT',
+      'UPDATE lifeos.money_entries SET amount_orig = amount WHERE amount_orig IS NULL',
+      "UPDATE lifeos.money_entries SET period = to_char(day, 'YYYY-MM') WHERE client_id IS NOT NULL AND period IS NULL",
+      'CREATE INDEX IF NOT EXISTS money_client_period ON lifeos.money_entries (client_id, period)',
+      // Vazifa mijoz loyihasiga tegishli bo'lishi mumkin
+      'ALTER TABLE lifeos.tasks ADD COLUMN IF NOT EXISTS client_id INT REFERENCES lifeos.clients(id)',
+      'CREATE INDEX IF NOT EXISTS tasks_client ON lifeos.tasks (client_id)',
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;

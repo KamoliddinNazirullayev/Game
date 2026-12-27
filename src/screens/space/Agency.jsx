@@ -1,130 +1,261 @@
 import { useCallback, useEffect, useState } from 'react';
 import { api, confirmAction } from '../../api.js';
-import { shortDate, localToday } from '../../format.js';
-import { money } from '../../spaces.js';
-import { SpaceHead, Panel, SpaceTasks, MoneyPanel } from '../../components/ui.jsx';
+import { shortDate } from '../../format.js';
+import { money, som, changed, METHOD_LABEL } from '../../spaces.js';
+import { SpaceHead, Panel, Kpi, SpaceTasks, TaskList, AddLine, useAddTask, EntryList, MoneyForm, CashLines, monthShort } from '../../components/ui.jsx';
 import Sheet from '../../components/Sheet.jsx';
+import { saveSetting } from '../SpacePage.jsx';
 
-const STAGES = [['lead', 'Lid'], ['meeting', 'Uchrashuv'], ['proposal', 'Taklif yuborildi'], ['contract', 'Shartnoma']];
 const STATUS = { active: 'faol', paused: "to'xtatilgan", ended: 'tugagan' };
+const fee = (c) => (c.monthly_fee ? (c.currency === 'uzs' ? som(c.monthly_fee) : money(c.monthly_fee)) : '—');
+const left = (c) => (c.currency === 'uzs' ? som(c.left_orig) : money(c.left_orig));
 
-/** Agentlik shabloni: mijozlar, sotuv voronkasi, vazifalar, moliya. Synonym va AdPulce shu shablonda. */
-export default function Agency({ space }) {
+function shiftMonth(month, k) {
+  const [y, m] = month.split('-').map(Number);
+  const t = y * 12 + (m - 1) + k;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
+}
+
+/** Bu oy to'lov holati: to'landi, muddatgacha, bugun, kechikdi. */
+export function PayPill({ c, onPay }) {
+  if (c.pay_status === 'inactive') return <span className="pill">{STATUS[c.status]}</span>;
+  if (c.pay_status === 'paid' || c.pay_status === 'paid_ahead') return <span className="pill ok">to'landi{c.pay_status === 'paid_ahead' ? ` · ${monthShort(c.due_period)} ham` : ''}</span>;
+  const label = c.pay_status === 'late' ? `${c.late_days} kun kechikdi${c.paid_orig > 0 && c.left_orig ? ` · ${left(c)} qoldi` : ''}` : c.pay_status === 'today' ? 'bugun to\u2018laydi' : c.pay_status === 'partial' ? `qisman · ${left(c)} qoldi` : `${shortDate(c.due_date)}gacha`;
+  return (
+    <button className={`pill ${c.pay_status === 'late' ? 'warn' : ''} pay-btn`} onClick={(e) => { e.stopPropagation(); onPay(c); }} title="To'lov keldi deb yozish">
+      {label} · qabul qilish
+    </button>
+  );
+}
+
+/** Agentlik shabloni (Synonym, AdPulce): mijoz loyihalari, oylik to'lovlar, loyiha bo'yicha vazifalar, batafsil moliya. */
+export default function Agency({ space, sub }) {
+  if (sub) return <ClientPage key={sub} space={space} clientId={sub} />;
+  return <AgencyHome space={space} />;
+}
+
+function AgencyHome({ space }) {
   const [clients, setClients] = useState(null);
-  const [leads, setLeads] = useState(null);
-  const [profit, setProfit] = useState(null);
+  const [tasks, setTasks] = useState(null);
+  const [today, setToday] = useState(null);
+  const [month, setMonth] = useState(null);
+  const [m, setM] = useState(null);
   const [edit, setEdit] = useState(null);
-  const [lead, setLead] = useState(null);
-  const today = localToday();
+  const [pay, setPay] = useState(null);
+  const [adding, setAdding] = useState(null);
+  const [payDay, setPayDay] = useState(false);
+
   const load = useCallback(() => {
-    api(`clients?space_id=${space.id}`).then((d) => setClients(d.clients)).catch(() => setClients([]));
-    api(`leads?space_id=${space.id}`).then((d) => setLeads(d.leads)).catch(() => setLeads([]));
-    api(`money?space_id=${space.id}`).then((d) => setProfit(d.summary.profit)).catch(() => {});
+    api(`clients?space_id=${space.id}`).then((d) => { setClients(d.clients); setToday(d.today); setMonth((x) => x || d.today.slice(0, 7)); }).catch(() => setClients([]));
+    api(`tasks?view=open&space_id=${space.id}`).then((d) => setTasks(d.tasks)).catch(() => setTasks([]));
   }, [space.id]);
+  const loadMoney = useCallback(() => {
+    if (month) api(`money?space_id=${space.id}&month=${month}`).then(setM).catch(() => setM(null));
+  }, [space.id, month]);
   useEffect(() => { load(); }, [load]);
+  useEffect(() => { loadMoney(); }, [loadMoney]);
+  const reload = () => { load(); loadMoney(); changed(); };
+  const add = useAddTask({ spaceId: space.id });
 
   const active = (clients || []).filter((c) => c.status === 'active');
-  const monthly = active.reduce((a, c) => a + (Number(c.monthly_fee) || 0), 0);
+  const curMonth = today?.slice(0, 7);
+  const due = active.filter((c) => c.due_period === curMonth && !['paid', 'paid_ahead'].includes(c.pay_status));
+  const late = due.filter((c) => c.pay_status === 'late');
+  const sumUsd = (list) => list.reduce((a, c) => a + (c.fee_usd ? (c.left_orig / (Number(c.monthly_fee) || 1)) * c.fee_usd : 0), 0);
+  const paidThisMonth = active.reduce((a, c) => a + (c.paid_usd || 0), 0);
+  const s = m?.summary || {};
+  const deadline = Number(space.settings?.pay_day) || 5;
 
-  async function paid(c) {
-    // To'lov keldi: tushum yoziladi va keyingi to'lov sanasi bir oyga suriladi
-    if (!(await confirmAction(`${c.name}: ${money(c.monthly_fee)} to'lov keldi deb yozilsinmi?`))) return;
-    await api('money', { method: 'POST', body: { space_id: space.id, kind: 'income', amount: c.monthly_fee, category: "Mijoz to'lovi", note: c.name, client_id: c.id } });
-    if (c.next_payment) {
-      const d = new Date(c.next_payment + 'T12:00:00Z');
-      d.setUTCMonth(d.getUTCMonth() + 1);
-      await api(`clients/${c.id}`, { method: 'PATCH', body: { next_payment: d.toISOString().slice(0, 10) } });
-    }
-    load();
-  }
+  // Vazifalar loyihalar bo'yicha
+  const groups = active.map((c) => ({ c, list: (tasks || []).filter((t) => t.client_id === c.id) }));
+  const loose = (tasks || []).filter((t) => !t.client_id || !active.some((c) => c.id === t.client_id));
 
   return (
     <>
-      <SpaceHead space={space} right={profit !== null && <><p className={`head-num ${profit < 0 ? 'neg' : 'pos'}`}>{money(profit, { sign: true })}</p><p className="muted small">bu oy foydasi</p></>} />
+      <SpaceHead space={space} right={m && <><p className={`head-num ${s.profit < 0 ? 'neg' : 'pos'}`}>{money(s.profit, { sign: true })}</p><p className="muted small">{monthShort(month)} foydasi</p></>} />
+      <div className="kpis">
+        <Kpi label="Bu oy to'landi" value={money(paidThisMonth)} tone={paidThisMonth > 0 ? 'pos' : ''} sub={`${active.filter((c) => ['paid', 'paid_ahead'].includes(c.pay_status)).length} / ${active.length} loyiha`} />
+        <Kpi label="Kutilmoqda" value={due.length - late.length ? `≈ ${money(sumUsd(due.filter((c) => c.pay_status !== 'late')))}` : '—'} sub={due.length - late.length ? `${due.length - late.length} ta · ${deadline}-sanagacha` : 'kutilayotgan to\u2018lov yo\u2018q'} />
+        <Kpi label="Kechikdi" value={late.length ? `≈ ${money(sumUsd(late))}` : '0'} tone={late.length ? 'neg' : ''} sub={late.length ? late.map((c) => c.name).slice(0, 2).join(', ') : 'kechikish yo\u2018q'} />
+        <Kpi label="Faol loyihalar" value={active.length} sub={`oyiga ≈ ${money(active.reduce((a, c) => a + (c.fee_usd || 0), 0))}`} />
+      </div>
+
       <div className="hub-grid">
         <div className="hub-col">
-          <Panel title="Mijozlar" right={<button className="link-btn" onClick={() => setEdit({})}>+ mijoz</button>}>
+          <Panel title="Loyihalar" right={<button className="link-btn" onClick={() => setEdit({})}>+ loyiha</button>}>
             {clients === null ? <p className="muted small">Yuklanmoqda…</p> : clients.length === 0 ? (
-              <p className="muted small empty-line">Mijoz qo'shing: nomi, xizmat, oylik to'lov va keyingi to'lov sanasi. Kechikkan to'lov Dashboard'da ko'rinadi.</p>
+              <p className="muted small empty-line">Loyiha qo'shing: mijoz nomi, xizmat, oylik to'lov va uning valyutasi ($ yoki so'm, naqd yoki naqdsiz). Har oy {deadline}-sanagacha to'lanmasa, kechikkan deb ko'rsatiladi.</p>
             ) : (
               <div className="ctable">
-                <div className="crow head"><span>Mijoz</span><span>Xizmat</span><span className="r">Oylik</span><span className="r">Keyingi to'lov</span><span className="r">Holat</span></div>
-                {clients.map((c) => {
-                  const late = c.status === 'active' && c.next_payment && c.next_payment < today;
-                  return (
-                    <div key={c.id} className="crow" role="button" tabIndex={0} onClick={() => setEdit(c)} onKeyDown={(e) => e.key === 'Enter' && setEdit(c)}>
-                      <span className="strong">{c.name}</span>
-                      <span className="muted">{c.service || ''}</span>
-                      <span className="r">{c.monthly_fee ? money(c.monthly_fee) : '—'}</span>
-                      <span className="r muted">{c.next_payment ? shortDate(c.next_payment) : '—'}</span>
-                      <span className="r">
-                        {late ? <button className="pill warn" onClick={(e) => { e.stopPropagation(); paid(c); }} title="To'lov keldi deb yozish">kechikdi · keldi?</button>
-                          : <span className={`pill ${c.status === 'active' ? 'ok' : ''}`}>{STATUS[c.status]}</span>}
-                      </span>
-                    </div>
-                  );
-                })}
-                {monthly > 0 && <p className="muted small">Faol mijozlardan oylik: {money(monthly)}</p>}
+                <div className="crow head"><span>Loyiha</span><span>Oylik</span><span className="r">Ishlar</span><span className="r">{curMonth ? monthShort(curMonth) : ''} to'lovi</span></div>
+                {clients.map((c) => (
+                  <a key={c.id} className={`crow ${c.status !== 'active' ? 'dim' : ''}`} href={`#/s/${space.key}/${c.id}`}>
+                    <span><b>{c.name}</b>{c.service && <span className="muted small"> · {c.service}</span>}</span>
+                    <span>{fee(c)} <span className="muted small">{METHOD_LABEL[c.method]}</span></span>
+                    <span className="r muted">{c.open_tasks || '—'}</span>
+                    <span className="r"><PayPill c={c} onPay={setPay} /></span>
+                  </a>
+                ))}
               </div>
             )}
+            <p className="muted small">To'lov muddati: har oy {deadline}-sanagacha, oldinroq ham bo'lishi mumkin. <button className="link-btn small" onClick={() => setPayDay(true)}>o'zgartirish</button></p>
           </Panel>
-          <Panel title="Sotuv voronkasi" right={<button className="link-btn" onClick={() => setLead({})}>+ lid</button>}>
-            <div className="funnel">
-              {STAGES.map(([k, l]) => {
-                const list = (leads || []).filter((x) => x.stage === k);
-                return (
-                  <div key={k} className="funnel-col">
-                    <p className="funnel-n">{list.length}</p>
-                    <p className="muted small">{l}</p>
-                    {list.slice(0, 4).map((x) => <button key={x.id} className="funnel-item" onClick={() => setLead(x)}>{x.name}</button>)}
-                  </div>
-                );
-              })}
+
+          <Panel title="Vazifalar loyihalar bo'yicha" right={tasks ? `${tasks.length} ochiq` : ''}>
+            <AddLine placeholder="Agentlikning umumiy ishi… (loyiha ishi uchun loyihani oching)" onSubmit={async (v) => { await add(v); reload(); }} />
+            {groups.filter((g) => g.list.length).map(({ c, list }) => (
+              <div key={c.id} className="hub-group">
+                <p className="group-label"><a href={`#/s/${space.key}/${c.id}`}>{c.name} ›</a></p>
+                <TaskList tasks={list} today={today} onChanged={reload} />
+              </div>
+            ))}
+            {loose.length > 0 && (
+              <div className="hub-group">
+                <p className="group-label">Agentlik ishlari</p>
+                <TaskList tasks={loose} today={today} onChanged={reload} />
+              </div>
+            )}
+            {tasks && tasks.length === 0 && <p className="muted small empty-line">Ochiq vazifa yo'q.</p>}
+          </Panel>
+        </div>
+
+        <div className="hub-col side">
+          <Panel title="Moliya" right={month && (
+            <span className="month-nav">
+              <button className="icon-btn" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Oldingi oy">‹</button>
+              {monthShort(month)}
+              <button className="icon-btn" onClick={() => setMonth(shiftMonth(month, 1))} disabled={month >= curMonth} aria-label="Keyingi oy">›</button>
+            </span>
+          )}>
+            <div className="money-line"><span>Tushum</span><b className="pos">{money(s.income, { sign: true })}</b></div>
+            {(m?.by_client || []).map((x) => <div key={x.client_id} className="money-line sub"><span>{x.name}</span><span>{money(x.amount)}</span></div>)}
+            <div className="money-line"><span>Xarajat</span><b>{s.expense ? money(-s.expense) : money(0)}</b></div>
+            {(m?.by_category || []).map((x) => <div key={x.category} className="money-line sub"><span>{x.category}</span><span>{money(-x.amount)}</span></div>)}
+            <div className="money-line total"><span>Foyda</span><b className={s.profit < 0 ? 'neg' : 'pos'}>{money(s.profit, { sign: true })}</b></div>
+            {s.income > 0 && <p className="muted small">Marja: {Math.round((s.profit / s.income) * 100)}%</p>}
+            {(s.transfer_in > 0 || s.transfer_out > 0) && (
+              <p className="muted small">O'tkazmalar foydaga kirmaydi: {s.transfer_in > 0 && `+${money(s.transfer_in)} keldi`}{s.transfer_in > 0 && s.transfer_out > 0 && ', '}{s.transfer_out > 0 && `${money(s.transfer_out)} ketdi`}.</p>
+            )}
+            <div className="row gap money-actions">
+              <button className="btn sm" onClick={() => setAdding('income')}>+ Tushum</button>
+              <button className="btn ghost sm" onClick={() => setAdding('expense')}>+ Xarajat</button>
             </div>
           </Panel>
-        </div>
-        <div className="hub-col side">
-          <SpaceTasks space={space} />
-          <MoneyPanel space={space} onChange={load} />
+          <Panel title="Kassa" right="hozirgi qoldiq">
+            <CashLines cash={m?.cash} />
+          </Panel>
+          <Panel title={`Yozuvlar · ${month ? monthShort(month) : ''}`}>
+            {m?.entries?.length ? <EntryList entries={m.entries} onChanged={reload} /> : <p className="muted small">Bu oy yozuv yo'q.</p>}
+          </Panel>
         </div>
       </div>
-      {edit && <ClientForm space={space} client={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); load(); }} />}
-      {lead && <LeadForm space={space} lead={lead} onClose={() => setLead(null)} onSaved={() => { setLead(null); load(); }} />}
+
+      {edit && <ClientForm space={space} client={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />}
+      {pay && <MoneyForm space={space} client={pay} clients={active} onClose={() => setPay(null)} onSaved={() => { setPay(null); reload(); }} />}
+      {adding && <MoneyForm space={space} kind={adding} clients={active} onClose={() => setAdding(null)} onSaved={() => { setAdding(null); reload(); }} />}
+      {payDay && <PayDayForm space={space} onClose={() => { setPayDay(false); reload(); }} />}
+    </>
+  );
+}
+
+/** Bitta mijoz loyihasi: o'z vazifalari, to'lovlari va ma'lumotlari. */
+function ClientPage({ space, clientId }) {
+  const [c, setC] = useState(null);
+  const [entries, setEntries] = useState(null);
+  const [error, setError] = useState('');
+  const [edit, setEdit] = useState(false);
+  const [pay, setPay] = useState(false);
+  const load = useCallback(() => {
+    api(`clients/${clientId}`).then((d) => setC(d.client)).catch((e) => setError(e.message));
+    api(`money?client_id=${clientId}`).then((d) => setEntries(d.entries)).catch(() => setEntries([]));
+  }, [clientId]);
+  useEffect(() => { load(); }, [load]);
+  const reload = () => { load(); changed(); };
+  if (error) return <div className="card"><p>{error}</p><a href={`#/s/${space.key}`}>‹ {space.name}</a></div>;
+  if (!c) return <p className="muted">Yuklanmoqda…</p>;
+  const total = (entries || []).filter((e) => e.kind === 'income').reduce((a, e) => a + Number(e.amount), 0);
+
+  return (
+    <>
+      <a className="muted-link back-link" href={`#/s/${space.key}`}>‹ {space.name}</a>
+      <header className="space-head client-head" style={{ '--c': space.color }}>
+        <div className="grow">
+          <p className="eyebrow">{space.name} · loyiha{c.service ? ` · ${c.service}` : ''}</p>
+          <h1>{c.name}</h1>
+        </div>
+        <div className="space-head-right">
+          <p className="head-num">{fee(c)}</p>
+          <p className="muted small">oyiga · {METHOD_LABEL[c.method]}</p>
+        </div>
+      </header>
+
+      <div className="hub-grid">
+        <div className="hub-col">
+          <SpaceTasks space={space} clientId={c.id} title="Loyiha vazifalari" placeholder={`${c.name} uchun vazifa… masalan: kreativlarni yangilash 1 soat`} onChanged={load} />
+          {c.notes && <Panel title="Izoh"><p className="pre small">{c.notes}</p></Panel>}
+        </div>
+        <div className="hub-col side">
+          <Panel title="To'lov" right={<button className="link-btn" onClick={() => setEdit(true)}>tahrirlash</button>}>
+            <div className="money-line"><span>{monthShort(c.month)}</span><PayPill c={c} onPay={() => setPay(true)} /></div>
+            <div className="money-line"><span>Muddat</span><span className="muted">har oy {c.pay_day_effective}-sanagacha</span></div>
+            {c.currency === 'uzs' && c.fee_usd && <div className="money-line"><span>Dollar ekvivalenti</span><span className="muted">≈ {money(c.fee_usd)}</span></div>}
+            <div className="money-line total"><span>Jami to'lagan</span><b className="pos">{money(total)}</b></div>
+            <button className="btn wide" onClick={() => setPay(true)}>To'lov qabul qilish</button>
+          </Panel>
+          <Panel title="To'lovlar tarixi">
+            {entries?.length ? <EntryList entries={entries} onChanged={reload} /> : <p className="muted small">Hali to'lov yozilmagan.</p>}
+          </Panel>
+        </div>
+      </div>
+      {edit && <ClientForm space={space} client={c} onClose={() => setEdit(false)} onSaved={(gone) => { setEdit(false); if (gone) window.location.hash = `/s/${space.key}`; else reload(); }} />}
+      {pay && <MoneyForm space={space} client={c} clients={[c]} onClose={() => setPay(false)} onSaved={() => { setPay(false); reload(); }} />}
     </>
   );
 }
 
 function ClientForm({ space, client, onClose, onSaved }) {
-  const [f, setF] = useState({ name: client.name || '', service: client.service || '', monthly_fee: client.monthly_fee ?? '', next_payment: client.next_payment || '', status: client.status || 'active', notes: client.notes || '' });
+  const [f, setF] = useState({
+    name: client.name || '', service: client.service || '', monthly_fee: client.monthly_fee ?? '', currency: client.currency || 'usd', method: client.method || 'bank',
+    pay_day: client.pay_day ?? '', status: client.status || 'active', notes: client.notes || '',
+  });
   const [error, setError] = useState('');
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const deadline = Number(space.settings?.pay_day) || 5;
   async function save(e) {
     e.preventDefault();
     try {
-      const body = { ...f, monthly_fee: f.monthly_fee === '' ? null : Number(f.monthly_fee), next_payment: f.next_payment || null };
+      const body = { ...f, monthly_fee: f.monthly_fee === '' ? null : Number(String(f.monthly_fee).replace(/\s/g, '')), pay_day: f.pay_day === '' ? null : Number(f.pay_day) };
       if (client.id) await api(`clients/${client.id}`, { method: 'PATCH', body });
       else await api('clients', { method: 'POST', body: { ...body, space_id: space.id } });
       onSaved();
     } catch (err) { setError(err.message); }
   }
   async function remove() {
-    if (!(await confirmAction(`${client.name} o'chirilsinmi?`))) return;
+    if (!(await confirmAction(`${client.name} o'chirilsinmi? To'lovlar tarixi saqlanadi.`))) return;
     await api(`clients/${client.id}`, { method: 'DELETE' });
-    onSaved();
+    onSaved(true);
   }
   return (
-    <Sheet title={client.id ? client.name : 'Yangi mijoz'} onClose={onClose}>
+    <Sheet title={client.id ? client.name : 'Yangi loyiha'} onClose={onClose}>
       <form onSubmit={save}>
-        <label className="field"><span>Mijoz</span><input value={f.name} onChange={set('name')} required maxLength={120} autoFocus={!client.id} /></label>
-        <label className="field"><span>Xizmat</span><input value={f.service} onChange={set('service')} placeholder="Masalan: Meta Ads + sayt" maxLength={120} /></label>
+        <label className="field"><span>Mijoz / loyiha</span><input value={f.name} onChange={set('name')} required maxLength={120} autoFocus={!client.id} placeholder="Masalan: Travels Park" /></label>
+        <label className="field"><span>Xizmat</span><input value={f.service} onChange={set('service')} placeholder="Masalan: Meta Ads + kontent" maxLength={120} /></label>
+        <div className="row gap amount-segs">
+          <div className="seg" role="group" aria-label="Valyuta">
+            {[['usd', '$ dollar'], ['uzs', "so'm"]].map(([k, l]) => <button type="button" key={k} className={f.currency === k ? 'on' : ''} onClick={() => setF({ ...f, currency: k })}>{l}</button>)}
+          </div>
+          <div className="seg" role="group" aria-label="Usul">
+            {[['cash', 'Naqd'], ['bank', 'Naqdsiz']].map(([k, l]) => <button type="button" key={k} className={f.method === k ? 'on' : ''} onClick={() => setF({ ...f, method: k })}>{l}</button>)}
+          </div>
+        </div>
         <div className="field-row">
-          <label className="field"><span>Oylik to'lov ($)</span><input inputMode="decimal" value={f.monthly_fee} onChange={set('monthly_fee')} /></label>
-          <label className="field"><span>Keyingi to'lov</span><input type="date" value={f.next_payment} onChange={set('next_payment')} /></label>
+          <label className="field"><span>Oylik to'lov ({f.currency === 'uzs' ? "so'm" : '$'})</span><input inputMode="decimal" value={f.monthly_fee} onChange={set('monthly_fee')} /></label>
+          <label className="field"><span>To'lov muddati (sana)</span><input inputMode="numeric" value={f.pay_day} onChange={set('pay_day')} placeholder={`${deadline} (hammaga)`} /></label>
         </div>
         <label className="field"><span>Holat</span>
           <select value={f.status} onChange={set('status')}>{Object.entries(STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
         </label>
-        <label className="field"><span>Izoh</span><textarea value={f.notes} onChange={set('notes')} maxLength={2000} /></label>
+        <label className="field"><span>Izoh</span><textarea value={f.notes} onChange={set('notes')} maxLength={2000} placeholder="Kontakt, shartnoma, kelishuvlar" /></label>
         {error && <p className="error">{error}</p>}
         <button className="btn wide">Saqlash</button>
       </form>
@@ -133,30 +264,20 @@ function ClientForm({ space, client, onClose, onSaved }) {
   );
 }
 
-function LeadForm({ space, lead, onClose, onSaved }) {
-  const [f, setF] = useState({ name: lead.name || '', note: lead.note || '', stage: lead.stage || 'lead' });
-  const [error, setError] = useState('');
+function PayDayForm({ space, onClose }) {
+  const [v, setV] = useState(space.settings?.pay_day ?? 5);
   async function save(e) {
     e.preventDefault();
-    try {
-      if (lead.id) await api(`leads/${lead.id}`, { method: 'PATCH', body: f });
-      else await api('leads', { method: 'POST', body: { ...f, space_id: space.id } });
-      onSaved();
-    } catch (err) { setError(err.message); }
+    await saveSetting(space, { pay_day: Math.max(1, Math.min(28, Number(v) || 5)) });
+    onClose();
   }
   return (
-    <Sheet title={lead.id ? lead.name : 'Yangi lid'} onClose={onClose}>
+    <Sheet title="To'lov muddati" onClose={onClose}>
       <form onSubmit={save}>
-        <label className="field"><span>Kim</span><input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required maxLength={120} autoFocus={!lead.id} /></label>
-        <div className="chips">
-          {[...STAGES, ['lost', "Bo'lmadi"]].map(([k, l]) => <button type="button" key={k} className={`chip ${f.stage === k ? 'on' : ''}`} onClick={() => setF({ ...f, stage: k })}>{l}</button>)}
-        </div>
-        <label className="field"><span>Izoh</span><textarea value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={1000} /></label>
-        {error && <p className="error">{error}</p>}
+        <label className="field"><span>Mijozlar har oy nechanchi sanagacha to'laydi</span><input inputMode="numeric" value={v} onChange={(e) => setV(e.target.value)} autoFocus /></label>
+        <p className="muted small">Shu sanadan keyin to'lanmagan loyiha "kechikdi" bo'ladi. Alohida muddatli loyiha uchun loyihaning o'zida sana qo'ying.</p>
         <button className="btn wide">Saqlash</button>
       </form>
-      {lead.id && lead.stage === 'contract' && <p className="muted small">Shartnoma tuzildimi? Mijozlar ro'yxatiga qo'shing.</p>}
-      {lead.id && <button className="link-btn danger-text" onClick={async () => { await api(`leads/${lead.id}`, { method: 'DELETE' }); onSaved(); }}>O'chirish</button>}
     </Sheet>
   );
 }

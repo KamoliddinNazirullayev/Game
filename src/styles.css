@@ -985,3 +985,27 @@ button.pill { cursor: pointer; }
   .dash .hub-col.side { order: -1; }
   .trow .tbar { grid-column: 1 / -1; order: 3; }
 }
+
+/* Agentlik v2: loyihalar, to'lov holati, kassa */
+.crow { grid-template-columns: 1.7fr 1.2fr .5fr 1.5fr; text-decoration: none; }
+.crow.dim { opacity: .55; }
+.pay-btn { cursor: pointer; }
+.pay-btn:hover { filter: brightness(1.15); }
+.money-line.sub { padding: 4px 0 4px 14px; font-size: 13.5px; color: var(--muted); border-bottom: 0; }
+.money-actions { margin-top: 10px; }
+.month-nav { display: inline-flex; align-items: center; gap: 4px; }
+.month-nav .icon-btn { width: 26px; height: 26px; }
+.cash-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cash-cell { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 12px; background: var(--fill); }
+.cash-cell b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.entry-amt { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
+.amount-segs { flex-wrap: wrap; margin-bottom: 10px; }
+.back-link { display: inline-block; margin-bottom: 6px; }
+.client-head { margin-top: 0; }
+.pre { white-space: pre-wrap; margin: 0; }
+@media (max-width: 700px) {
+  .crow { grid-template-columns: 1fr auto; }
+  .crow > :nth-child(2), .crow > :nth-child(3) { display: none; }
+  .crow.head > :nth-child(3) { display: none; }
+  .crow > :nth-child(4) { display: block; }
+}

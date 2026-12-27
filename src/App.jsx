@@ -23,7 +23,7 @@ const SCREENS = {
   today: () => <TodayHub />,
   dashboard: () => <Overview />,
   all: () => <AllTasks />,
-  s: (ctx) => <SpacePage key={ctx.param} spaceKey={ctx.param} />,
+  s: (ctx) => <SpacePage key={ctx.param} spaceKey={ctx.param} sub={ctx.sub} />,
   habits: (ctx) => <Habits areas={ctx.areas || []} />,
   goals: (ctx) => (ctx.param ? <GoalDetail key={ctx.param} id={ctx.param} areas={ctx.areas || []} /> : <SpacePage key="goals" spaceKey="goals" />),
   areas: (ctx) => (ctx.param ? <AreaDetail key={ctx.param} areaKey={ctx.param} areas={ctx.areas || []} /> : <Areas areas={ctx.areas} reload={ctx.reloadAreas} />),
@@ -38,9 +38,9 @@ const ALIAS = { tasks: 'all', upcoming: 'all' };
 const PARENT = { metrics: 'settings', areas: 'settings', habits: 's/habits', review: 'today', goals: 's/goals' };
 
 function currentRoute() {
-  let [key, param] = window.location.hash.replace(/^#\/?/, '').split('/');
+  let [key, param, sub] = window.location.hash.replace(/^#\/?/, '').split('/');
   key = ALIAS[key] || key;
-  return SCREENS[key] ? { key, param: param ? decodeURIComponent(param) : param } : { key: 'today' };
+  return SCREENS[key] ? { key, param: param ? decodeURIComponent(param) : param, sub: sub ? decodeURIComponent(sub) : undefined } : { key: 'today' };
 }
 
 export default function App() {
@@ -91,9 +91,9 @@ export default function App() {
         <span className="topbar-title">Life OS</span>
       </div>
       <main className="main">
-        <div key={`${route.key}/${route.param || ''}/${version}`} className="screen">
+        <div key={`${route.key}/${route.param || ''}/${route.sub || ''}/${version}`} className="screen">
           {SCREENS[route.key]({
-            param: route.param, areas, reloadAreas, via: auth.via,
+            param: route.param, sub: route.sub, areas, reloadAreas, via: auth.via,
             onLogout: () => setAuth({ state: 'out', browserLogin: true }),
           })}
         </div>

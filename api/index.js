@@ -17,7 +17,7 @@ import exportRoute from './_routes/export.js';
 import legacy from './_routes/legacy.js';
 import bot from './_routes/bot.js';
 import cron from './_routes/cron.js';
-import spaces, { items, clients, leads, money } from './_routes/spaces.js';
+import spaces, { items, clientsRoute, leads, money } from './_routes/spaces.js';
 import overview from './_routes/overview.js';
 
 // Bitta serverless funksiya: barcha /api/* so'rovlari vercel.json orqali shu yerga keladi.
@@ -41,7 +41,7 @@ const ROUTES = {
   legacy: { handler: legacy },
   spaces: { handler: spaces },
   items: { handler: items },
-  clients: { handler: clients },
+  clients: { handler: clientsRoute },
   leads: { handler: leads },
   money: { handler: money },
   overview: { handler: overview },

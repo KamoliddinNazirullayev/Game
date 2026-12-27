@@ -882,5 +882,55 @@ test('DB', { skip }, async (t) => {
     await call(`tasks/${task.id}`, { method: 'DELETE', headers: h });
   });
 
+  await t.test("agentlik: so'm va dollar, naqd va naqdsiz, oy uchun to'lov, loyiha vazifasi", async () => {
+    const h = cookie();
+    const spaces = (await call('spaces', { headers: h })).body.spaces;
+    const syn = spaces.find((s) => s.key === 'synonym');
+    const fin = spaces.find((s) => s.kind === 'finance');
+    const c = (await call('clients', { method: 'POST', headers: h, body: { space_id: syn.id, name: 'Travels Park', monthly_fee: 6000000, currency: 'uzs', method: 'cash' } })).body.item;
+    assert.equal(c.currency, 'uzs');
+    // So'mda kurssiz yozib bo'lmaydi
+    assert.equal((await call('money', { method: 'POST', headers: h, body: { space_id: syn.id, kind: 'income', amount: 3000000, currency: 'uzs', client_id: c.id } })).statusCode, 400);
+    const ov0 = (await call('overview', { headers: h })).body;
+    const month = ov0.month;
+    const [y, m] = month.split('-').map(Number);
+    const next = m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, '0')}`;
+    await call('money', { method: 'POST', headers: h, body: { space_id: syn.id, kind: 'income', amount: 3000000, currency: 'uzs', method: 'cash', rate: 12500, client_id: c.id, period: month } });
+    let cl = (await call(`clients/${c.id}`, { headers: h })).body.client;
+    assert.equal(cl.paid_orig, 3000000);
+    assert.equal(cl.left_orig, 3000000);
+    assert.ok(['partial', 'late'].includes(cl.pay_status), cl.pay_status);
+    await call('money', { method: 'POST', headers: h, body: { space_id: syn.id, kind: 'income', amount: 3000000, currency: 'uzs', method: 'cash', rate: 12500, client_id: c.id, period: month } });
+    cl = (await call(`clients/${c.id}`, { headers: h })).body.client;
+    assert.equal(cl.pay_status, 'paid');
+    assert.equal(cl.fee_usd, 480);
+    // Keyingi oy uchun oldindan to'lov
+    await call('money', { method: 'POST', headers: h, body: { space_id: syn.id, kind: 'income', amount: 500, currency: 'usd', method: 'bank', client_id: c.id, period: next } });
+    cl = (await call(`clients/${c.id}`, { headers: h })).body.client;
+    assert.equal(cl.pay_status, 'paid_ahead');
+
+    const mon = (await call('money', { headers: h, query: { space_id: String(syn.id) } })).body;
+    const cash = Object.fromEntries(mon.cash.map((x) => [`${x.currency}-${x.method}`, x.balance]));
+    assert.equal(cash['uzs-cash'], 6000000);
+    assert.equal(cash['usd-bank'] >= 500, true);
+    assert.equal(mon.rate, 12500);
+    assert.ok(mon.by_client.some((x) => x.client_id === c.id && x.amount === 980), "shu oy olingan pul, qaysi oy uchunligidan qat'i nazar");
+
+    // So'mdagi o'tkazma: ikkala tomonda ham asl summa
+    await call('money/transfer', { method: 'POST', headers: h, body: { from_space_id: fin.id, to_space_id: syn.id, amount: 1250000, currency: 'uzs', method: 'cash', rate: 12500 } });
+    const fm = (await call('money', { headers: h, query: { space_id: String(fin.id) } })).body;
+    assert.ok(fm.entries.some((e) => e.kind === 'transfer_out' && e.amount === 100 && e.amount_orig === 1250000 && e.currency === 'uzs'));
+
+    const task = (await call('tasks', { method: 'POST', headers: h, body: { title: 'Kreativlar', client_id: c.id } })).body.task;
+    assert.equal(task.space_id, syn.id);
+    assert.equal(task.client_name, 'Travels Park');
+    const list = (await call('tasks', { headers: h, query: { client_id: String(c.id) } })).body.tasks;
+    assert.deepEqual(list.map((x) => x.id), [task.id]);
+    const cl2 = (await call(`clients/${c.id}`, { headers: h })).body.client;
+    assert.equal(cl2.open_tasks, 1);
+    const ov = (await call('overview', { headers: h })).body;
+    assert.ok(ov.projects.find((p) => p.key === 'synonym').kpi.includes('loyiha'));
+  });
+
   await closeDb();
 });

@@ -191,8 +191,97 @@ export const clients = crud({
   fields: {
     name: t(120, true), service: t(120), notes: t(2000), monthly_fee: n, next_payment: d,
     status: { read: (v) => oneOf(v, ['active', 'paused', 'ended'], 'active') },
+    pay_day: { read: (v) => (v === null || v === undefined || v === '' ? null : int(v, 1, 28)) },
+    currency: { read: (v) => oneOf(v, CURRENCIES, 'usd') },
+    method: { read: (v) => oneOf(v, METHODS, 'bank') },
   },
 });
+
+export const CURRENCIES = ['usd', 'uzs'];
+export const METHODS = ['cash', 'bank'];
+export const DEFAULT_PAY_DAY = 5;
+
+function addMonth(month, k = 1) {
+  const [y, m] = month.split('-').map(Number);
+  const t = y * 12 + (m - 1) + k;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
+}
+
+/** Eng oxirgi ishlatilgan kurs (1 $ = N so'm). */
+export async function latestRate() {
+  const [r] = await query("SELECT rate::float AS rate FROM lifeos.money_entries WHERE voided_at IS NULL AND currency = 'uzs' AND rate > 0 ORDER BY day DESC, id DESC LIMIT 1");
+  return r?.rate || null;
+}
+
+/**
+ * Mijoz loyihalari va to'lov holati. Har mijoz har oy to'lov kunigacha (odatda 5-sana) to'laydi, oldinroq ham to'lashi mumkin.
+ * To'lov qaysi oy uchunligi (period) bilan yoziladi: 28-dekabrda yanvar uchun to'lansa, yanvar to'langan.
+ */
+export async function clientsWithStatus(day, { spaceId, clientId } = {}) {
+  const params = [];
+  let where = 'c.archived_at IS NULL AND s.archived_at IS NULL';
+  if (spaceId) { params.push(spaceId); where += ` AND c.space_id = $${params.length}`; }
+  if (clientId) { params.push(clientId); where += ` AND c.id = $${params.length}`; }
+  const month = day.slice(0, 7);
+  params.push(month, addMonth(month));
+  const pm = params.length - 1;
+  const rows = await query(
+    `SELECT c.*, c.monthly_fee::float AS monthly_fee, c.next_payment::text AS next_payment, c.created_at::date::text AS created_day,
+       s.key AS space_key, s.name AS space_name, s.color AS space_color, s.icon AS space_icon, s.settings AS space_settings,
+       (SELECT COUNT(*)::int FROM lifeos.tasks t WHERE t.client_id = c.id AND t.archived_at IS NULL AND t.status IN ('inbox','planned','in_progress')) AS open_tasks,
+       (SELECT COALESCE(SUM(amount), 0)::float FROM lifeos.money_entries m WHERE m.client_id = c.id AND m.voided_at IS NULL AND m.kind = 'income' AND m.period = $${pm}) AS paid_usd,
+       (SELECT COALESCE(SUM(amount_orig), 0)::float FROM lifeos.money_entries m WHERE m.client_id = c.id AND m.voided_at IS NULL AND m.kind = 'income' AND m.period = $${pm} AND m.currency = c.currency) AS paid_orig,
+       (SELECT COUNT(*)::int FROM lifeos.money_entries m WHERE m.client_id = c.id AND m.voided_at IS NULL AND m.kind = 'income' AND m.period = $${pm + 1}) AS next_paid
+     FROM lifeos.clients c JOIN lifeos.spaces s ON s.id = c.space_id
+     WHERE ${where}
+     ORDER BY CASE c.status WHEN 'active' THEN 0 WHEN 'paused' THEN 1 ELSE 2 END, c.name, c.id`,
+    params,
+  );
+  const rate = await latestRate();
+  for (const c of rows) {
+    const payDay = c.pay_day || Number(c.space_settings?.pay_day) || DEFAULT_PAY_DAY;
+    delete c.space_settings;
+    c.pay_day_effective = payDay;
+    const dueThis = `${month}-${String(payDay).padStart(2, '0')}`;
+    const fee = Number(c.monthly_fee) || 0;
+    c.fee_usd = c.currency === 'uzs' ? (rate && fee ? Math.round(fee / rate) : null) : fee;
+    c.month = month;
+    if (c.status !== 'active') { c.pay_status = 'inactive'; c.due_date = null; continue; }
+    // Bu oy to'lov kunidan keyin qo'shilgan loyiha: birinchi to'lov keyingi oydan
+    const startsNext = c.created_day > dueThis && c.created_day.slice(0, 7) === month && !(c.paid_usd > 0);
+    const paid = fee ? c.paid_orig >= fee * 0.999 || (c.currency !== 'usd' && c.paid_usd > 0 && !c.paid_orig) : c.paid_usd > 0;
+    if (paid || startsNext) {
+      c.pay_status = paid ? 'paid' : 'upcoming';
+      c.due_date = `${addMonth(month)}-${String(payDay).padStart(2, '0')}`;
+      c.due_period = addMonth(month);
+      if (c.next_paid) c.pay_status = 'paid_ahead';
+    } else {
+      c.due_date = dueThis;
+      c.due_period = month;
+      c.pay_status = c.paid_usd > 0 ? 'partial' : day > dueThis ? 'late' : day === dueThis ? 'today' : 'upcoming';
+      if (c.pay_status === 'partial' && day > dueThis) c.pay_status = 'late';
+    }
+    c.late_days = c.pay_status === 'late' ? Math.round((new Date(day + 'T12:00:00Z') - new Date(dueThis + 'T12:00:00Z')) / 86400000) : 0;
+    c.left_orig = fee ? Math.max(0, fee - (c.due_period === month ? c.paid_orig : 0)) : null;
+  }
+  return rows;
+}
+
+const clientsCrud = clients;
+export async function clientsRoute(req, res, parts) {
+  if (req.method === 'GET') {
+    const settings = await getSettings();
+    const day = today(settings.timezone);
+    if (!parts[0]) {
+      const spaceIdQ = req.query.space_id ? int(req.query.space_id, 1, 1e9) : undefined;
+      return res.status(200).json({ clients: await clientsWithStatus(day, { spaceId: spaceIdQ }), today: day, rate: await latestRate() });
+    }
+    const [c] = await clientsWithStatus(day, { clientId: int(parts[0], 1, 1e9) });
+    if (!c) throw new HttpError(404, 'Loyiha topilmadi');
+    return res.status(200).json({ client: c, today: day, rate: await latestRate() });
+  }
+  return clientsCrud(req, res, parts);
+}
 
 export const leads = crud({
   table: 'leads',
@@ -205,12 +294,37 @@ export const leads = crud({
 
 // ---------- Pul ----------
 
-const MONEY_SELECT = `SELECT m.id, m.space_id, m.day, m.kind, m.amount, m.category, m.note, m.qty, m.client_id, m.peer_id,
+const MONEY_SELECT = `SELECT m.id, m.space_id, m.day, m.kind, m.amount::float AS amount, m.amount_orig::float AS amount_orig, m.currency, m.method, m.rate::float AS rate, m.period, m.category, m.note, m.qty, m.client_id, m.peer_id, c.name AS client_name,
   s.name AS space_name, s.color AS space_color, ps.id AS peer_space_id, ps.name AS peer_space_name, ps.color AS peer_space_color
   FROM lifeos.money_entries m JOIN lifeos.spaces s ON s.id = m.space_id
   LEFT JOIN lifeos.money_entries p ON p.id = m.peer_id
   LEFT JOIN lifeos.spaces ps ON ps.id = p.space_id
+  LEFT JOIN lifeos.clients c ON c.id = m.client_id
   WHERE m.voided_at IS NULL`;
+
+/** Kassa: valyuta va usul bo'yicha qoldiq (asl summada). spaceId bo'lmasa, hammasi. */
+export async function cashBy(spaceId) {
+  const rows = await query(
+    `SELECT currency, method, SUM(CASE WHEN kind IN ('income','transfer_in') THEN amount_orig ELSE -amount_orig END)::float AS balance
+     FROM lifeos.money_entries WHERE voided_at IS NULL ${spaceId ? 'AND space_id = $1' : ''} GROUP BY currency, method ORDER BY currency DESC, method`,
+    spaceId ? [spaceId] : [],
+  );
+  return rows.filter((r) => Math.abs(r.balance) > 0.004);
+}
+
+/** Pul summasini o'qish: asl valyuta, kurs va dollar ekvivalenti. */
+function readAmount(body) {
+  const currency = oneOf(body.currency, CURRENCIES, 'usd');
+  const method = oneOf(body.method, METHODS, 'bank');
+  const orig = num(body.amount, { min: 0.01, max: 1e13 });
+  let rate = null, usd = orig;
+  if (currency === 'uzs') {
+    rate = num(body.rate, { min: 1, max: 1e6 });
+    usd = Math.round((orig / rate) * 100) / 100;
+    if (usd < 0.01) usd = 0.01;
+  }
+  return { currency, method, orig, rate, usd };
+}
 
 export function monthRange(month) {
   const [y, mo] = month.split('-').map(Number);
@@ -261,24 +375,49 @@ export async function money(req, res, [idPart]) {
         params.push(space.id);
         where += ` AND m.space_id = $${params.length}`;
       }
+      if (req.query.client_id) {
+        // Bitta loyihaning barcha to'lovlari (oy bilan cheklanmaydi)
+        const rows = await query(`${MONEY_SELECT} AND m.client_id = $1 ORDER BY m.day DESC, m.id DESC LIMIT 300`, [int(req.query.client_id, 1, 1e9)]);
+        return res.status(200).json({ entries: rows, rate: await latestRate() });
+      }
       const entries = await query(`${MONEY_SELECT}${where} ORDER BY m.day DESC, m.id DESC LIMIT 300`, params);
       const sum = await moneySummary(from, to);
+      const extra = {};
+      if (space) {
+        // Batafsil: xarajat kategoriyalari, mijozlar bo'yicha tushum, kassa
+        extra.by_category = await query(
+          `SELECT COALESCE(NULLIF(category, ''), 'Boshqa') AS category, SUM(amount)::float AS amount, COUNT(*)::int AS n
+           FROM lifeos.money_entries WHERE voided_at IS NULL AND space_id = $1 AND kind = 'expense' AND day >= $2 AND day < $3
+           GROUP BY 1 ORDER BY 2 DESC`, [space.id, from, to]);
+        extra.by_client = await query(
+          `SELECT m.client_id, c.name, SUM(m.amount)::float AS amount FROM lifeos.money_entries m JOIN lifeos.clients c ON c.id = m.client_id
+           WHERE m.voided_at IS NULL AND m.space_id = $1 AND m.kind = 'income' AND m.day >= $2 AND m.day < $3 GROUP BY 1, 2 ORDER BY 3 DESC`, [space.id, from, to]);
+        extra.cash = await cashBy(space.id);
+      }
       return res.status(200).json({
-        month, entries,
+        month, entries, ...extra, rate: await latestRate(),
         summary: space ? (sum[space.id] || { income: 0, expense: 0, transfer_in: 0, transfer_out: 0, sales: 0, ads: 0, profit: 0 }) : sum,
         balance: space ? await balanceOf(space) : undefined,
+        cash_all: space ? undefined : await cashBy(null),
       });
     }
     if (req.method === 'POST') {
       const sid = await spaceId(body.space_id);
       const kind = oneOf(body.kind, ['income', 'expense']);
-      const amount = num(body.amount, { min: 0.01, max: 1e12 });
+      const a = readAmount(body);
+      const when = isoDate(body.day, { required: false }) || day;
+      const clientIdV = body.client_id ? int(body.client_id, 1, 1e9) : null;
+      if (clientIdV) {
+        const [c] = await query('SELECT id FROM lifeos.clients WHERE id = $1 AND space_id = $2', [clientIdV, sid]);
+        if (!c) throw new HttpError(400, 'Loyiha bu bo\u2018limda emas');
+      }
+      // Mijoz to'lovi qaysi oy uchun: berilmasa, to'langan kunning oyi
+      const period = clientIdV ? (/^\d{4}-\d{2}$/.test(body.period || '') ? body.period : when.slice(0, 7)) : null;
       const [row] = await query(
-        `INSERT INTO lifeos.money_entries (space_id, day, kind, amount, category, note, qty, client_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
-        [sid, isoDate(body.day, { required: false }) || day, kind, amount, text(body.category, { max: 60, required: false }),
-          text(body.note, { max: 300, required: false }), body.qty ? int(body.qty, 0, 1e6) : null,
-          body.client_id ? int(body.client_id, 1, 1e9) : null],
+        `INSERT INTO lifeos.money_entries (space_id, day, kind, amount, amount_orig, currency, method, rate, category, note, qty, client_id, period)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING id`,
+        [sid, when, kind, a.usd, a.orig, a.currency, a.method, a.rate, text(body.category, { max: 60, required: false }),
+          text(body.note, { max: 300, required: false }), body.qty ? int(body.qty, 0, 1e6) : null, clientIdV, period],
       );
       return res.status(201).json({ id: row.id });
     }
@@ -289,14 +428,14 @@ export async function money(req, res, [idPart]) {
     const from = await spaceId(body.from_space_id);
     const to = await spaceId(body.to_space_id);
     if (from === to) throw new HttpError(400, "Bir bo'limdan o'ziga o'tkazib bo'lmaydi");
-    const amount = num(body.amount, { min: 0.01, max: 1e12 });
+    const a = readAmount(body);
     const when = isoDate(body.day, { required: false }) || day;
     const note = text(body.note, { max: 300, required: false });
     // Ikki yozuv bitta tranzaksiyada; id'lar oldindan olinadi, shunda ular bir-biriga bog'lanadi
-    const [{ a, b }] = await query("SELECT nextval('lifeos.money_entries_id_seq')::int AS a, nextval('lifeos.money_entries_id_seq')::int AS b");
+    const [{ a: ia, b: ib }] = await query("SELECT nextval('lifeos.money_entries_id_seq')::int AS a, nextval('lifeos.money_entries_id_seq')::int AS b");
     await transaction([
-      [`INSERT INTO lifeos.money_entries (id, space_id, day, kind, amount, note, peer_id, category) VALUES ($1,$2,$3,'transfer_out',$4,$5,$6,'O''tkazma')`, [a, from, when, amount, note, b]],
-      [`INSERT INTO lifeos.money_entries (id, space_id, day, kind, amount, note, peer_id, category) VALUES ($1,$2,$3,'transfer_in',$4,$5,$6,'O''tkazma')`, [b, to, when, amount, note, a]],
+      [`INSERT INTO lifeos.money_entries (id, space_id, day, kind, amount, note, peer_id, category, amount_orig, currency, method, rate) VALUES ($1,$2,$3,'transfer_out',$4,$5,$6,'O''tkazma',$7,$8,$9,$10)`, [ia, from, when, a.usd, note, ib, a.orig, a.currency, a.method, a.rate]],
+      [`INSERT INTO lifeos.money_entries (id, space_id, day, kind, amount, note, peer_id, category, amount_orig, currency, method, rate) VALUES ($1,$2,$3,'transfer_in',$4,$5,$6,'O''tkazma',$7,$8,$9,$10)`, [ib, to, when, a.usd, note, ia, a.orig, a.currency, a.method, a.rate]],
     ]);
     return res.status(201).json({ ok: true });
   }

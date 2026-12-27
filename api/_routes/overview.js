@@ -2,7 +2,7 @@ import { HttpError } from '../_lib/http.js';
 import { query } from '../_lib/db.js';
 import { today, addDays } from '../_lib/time.js';
 import { getSettings } from './settings.js';
-import { listSpaces, moneySummary, balanceOf, monthRange } from './spaces.js';
+import { listSpaces, moneySummary, balanceOf, monthRange, clientsWithStatus, cashBy } from './spaces.js';
 
 // Dashboard va 2027 maqsadlar uchun yig'ma ma'lumot. Hamma raqam mavjud yozuvlardan hisoblanadi, hech narsa qo'lda kiritilmaydi.
 
@@ -69,22 +69,24 @@ export default async function overview(req, res, [part]) {
   const balance = finance ? await balanceOf(finance) : null;
 
   // Bo'lim bo'yicha asosiy ko'rsatkich
-  const [clientRows, leadRows, contentRows, stepRows] = await Promise.all([
-    query("SELECT space_id, COUNT(*)::int AS n, COUNT(*) FILTER (WHERE next_payment < $1)::int AS late FROM lifeos.clients WHERE archived_at IS NULL AND status = 'active' GROUP BY space_id", [day]),
-    query("SELECT space_id, COUNT(*)::int AS n FROM lifeos.leads WHERE archived_at IS NULL AND stage IN ('lead','meeting','proposal') GROUP BY space_id"),
+  const allClients = await clientsWithStatus(day);
+  const [contentRows, stepRows] = await Promise.all([
     query("SELECT space_id, COUNT(*) FILTER (WHERE stage = 'published' AND day >= $1)::int AS week FROM lifeos.items WHERE archived_at IS NULL AND kind = 'content' GROUP BY space_id", [addDays(day, -6)]),
     query("SELECT space_id, COUNT(*)::int AS total, COUNT(done_at)::int AS done FROM lifeos.items WHERE archived_at IS NULL AND kind = 'step' GROUP BY space_id"),
   ]);
   const idx = (rows) => Object.fromEntries(rows.map((r) => [r.space_id, r]));
-  const cl = idx(clientRows), ld = idx(leadRows), ct = idx(contentRows), st = idx(stepRows);
+  const ct = idx(contentRows), st = idx(stepRows);
 
   const attention = [];
   const projects = ish.map((s) => {
     const m = sum[s.id] || { income: 0, expense: 0, profit: 0, sales: 0, ads: 0 };
     let kpi = '';
     if (s.kind === 'agency') {
-      kpi = `${cl[s.id]?.n || 0} mijoz · ${ld[s.id]?.n || 0} ochiq lid`;
-      if (cl[s.id]?.late) attention.push({ space: s.key, color: s.color, level: 'warn', text: `${s.name}: ${cl[s.id].late} mijozning to'lovi kechikdi` });
+      const mine = allClients.filter((c) => c.space_id === s.id && c.status === 'active');
+      const late = mine.filter((c) => c.pay_status === 'late');
+      const waiting = mine.filter((c) => ['upcoming', 'today', 'partial'].includes(c.pay_status));
+      kpi = `${mine.length} loyiha${late.length ? ` · ${late.length} kechikdi` : waiting.length ? ` · ${waiting.length} kutilmoqda` : mine.length ? ' · hammasi to\u2018lagan' : ''}`;
+      if (late.length) attention.push({ space: s.key, color: s.color, level: 'warn', text: `${s.name}: ${late.map((c) => c.name).slice(0, 3).join(', ')} to'lovi kechikdi` });
     } else if (s.kind === 'product') {
       const target = Number(s.settings?.target_value);
       kpi = `${m.sales}${target ? ` / ${target}` : ''} ${s.settings?.target_unit || 'sotuv'}${m.sales && m.ads ? ` · CAC $${Math.round(m.ads / m.sales)}` : ''}`;
@@ -131,15 +133,15 @@ export default async function overview(req, res, [part]) {
   );
   const forecast = dayNum >= 7 && monthEntries > 0 ? Math.round((profit / dayNum) * daysInMonth) : null;
 
-  // Kutilayotgan pul: faol mijozlar, kechikkanlar va keyingi 30 kun
-  const expected = await query(
-    `SELECT c.id, c.name, c.monthly_fee::float AS amount, c.next_payment::text AS day, s.key AS space_key, s.name AS space_name, s.color, s.icon
-     FROM lifeos.clients c JOIN lifeos.spaces s ON s.id = c.space_id
-     WHERE c.archived_at IS NULL AND c.status = 'active' AND c.next_payment IS NOT NULL AND c.next_payment <= $1 AND s.archived_at IS NULL
-     ORDER BY c.next_payment, c.id`,
-    [addDays(day, 30)],
-  );
-  for (const e of expected) e.late = e.day < day;
+  // Kutilayotgan pul: faol loyihalarning to'lanmagan oyi (kechikkan yoki 30 kun ichida)
+  const expected = allClients
+    .filter((c) => c.status === 'active' && c.due_date && c.due_date <= addDays(day, 30) && !['paid_ahead'].includes(c.pay_status))
+    .map((c) => ({
+      id: c.id, name: c.name, day: c.due_date, late: c.pay_status === 'late', amount: c.fee_usd,
+      amount_orig: c.due_period === month ? c.left_orig : Number(c.monthly_fee) || null, currency: c.currency, method: c.method,
+      space_key: c.space_key, space_name: c.space_name, color: c.space_color, icon: c.space_icon,
+    }))
+    .sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 
   // Pul necha oyga yetadi: oxirgi 3 to'liq oydagi shaxsiy xarajat o'rtachasi (o'tkazmalar kirmaydi), bo'lmasa qo'lda kiritilgani
   let spend = null, spendSource = null;
@@ -183,7 +185,7 @@ export default async function overview(req, res, [part]) {
     transferred: finance ? (sum[finance.id]?.transfer_out || 0) : 0,
     plan_rate: planRate, plan_week: planWeek, plan_prev_week: planPrevWeek,
     target, forecast, day_num: dayNum, days_in_month: daysInMonth,
-    expected, spend, spend_source: spendSource, runway,
+    expected, cash: finance ? await cashBy(finance.id) : [], spend, spend_source: spendSource, runway,
     finance_id: finance?.id || null, finance_key: finance?.key || null,
     has_data: { money: anyMoney > 0, clients: anyClients > 0, goals: goals.length > 0 },
     projects, attention, goals,
