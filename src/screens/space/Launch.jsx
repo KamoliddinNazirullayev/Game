@@ -3,11 +3,8 @@ import { api, haptic, confirmAction } from '../../api.js';
 import { SpaceHead, Panel, SpaceTasks, MoneyPanel, ItemList, TaskList } from '../../components/ui.jsx';
 import Sheet from '../../components/Sheet.jsx';
 
-/** Epizod holatlari (4 ta). Eski "Rozi bo'ldi" va "Montaj" yaqin holat sifatida ko'rsatiladi. */
-export const EP_STAGES = [['candidate', 'Nomzod'], ['prep', 'Tayyorgarlik'], ['shot', 'Suratga olindi'], ['published', 'Chiqdi']];
-const NORM = { agreed: 'prep', edit: 'shot' };
-const stageOf = (e) => NORM[e.stage] || e.stage || 'candidate';
-const STAGE_LABEL = Object.fromEntries(EP_STAGES);
+/** Holat yo'q: epizod qayerdaligini keyingi vazifa ko'rsatadi. Faqat "Chiqdi" belgisi bor. */
+const isOut = (e) => e.stage === 'published';
 
 /**
  * Master-Class: har epizodda bir sohadan mutaxassis aniq roadmap yozib beradi, siz vaziyatli savollar berasiz.
@@ -25,6 +22,7 @@ function LaunchHome({ space }) {
   const [adding, setAdding] = useState(false);
   const [showLoose, setShowLoose] = useState(false);
   const [money, setMoney] = useState(false);
+  const [showOut, setShowOut] = useState(false);
   const load = useCallback(() => {
     api(`items?space_id=${space.id}&kind=episode`).then((d) => setEps(d.items)).catch(() => setEps([]));
     api(`tasks?view=open&space_id=${space.id}`).then((d) => { setTasks(d.tasks); setToday(d.today); }).catch(() => setTasks([]));
@@ -32,9 +30,9 @@ function LaunchHome({ space }) {
   useEffect(() => { load(); }, [load]);
 
   const list = eps || [];
-  const published = list.filter((e) => stageOf(e) === 'published').length;
-  const order = (e) => EP_STAGES.findIndex(([k]) => k === stageOf(e));
-  const sorted = [...list].sort((a, b) => (stageOf(a) === 'published') - (stageOf(b) === 'published') || order(b) - order(a) || a.id - b.id);
+  const active = list.filter((e) => !isOut(e));
+  const out = list.filter(isOut);
+  const published = out.length;
   const nextTask = (e) => tasks.find((t) => t.item_id === e.id);
   const loose = tasks.filter((t) => !list.some((e) => e.id === t.item_id));
 
@@ -46,19 +44,32 @@ function LaunchHome({ space }) {
           <p className="muted small empty-line">Har epizod: bir sohadan mutaxassis, u yozib beradigan aniq roadmap va siz beradigan savollar. "+ epizod" bilan birinchi mehmonni yozing.</p>
         ) : (
           <div className="ep-table">
-            <div className="ep-row head"><span>Mehmon</span><span>Mavzu</span><span>Keyingi ish</span><span className="r">Holat</span></div>
-            {sorted.map((e) => {
+            {active.length > 0 && <div className="ep-row head"><span>Mehmon</span><span>Mavzu</span><span>Keyingi ish</span></div>}
+            {active.map((e) => {
               const t = nextTask(e);
-              const st = stageOf(e);
               return (
                 <a key={e.id} className="ep-row" href={`#/s/${space.key}/${e.id}`}>
                   <b>{e.title}</b>
                   <span className="muted">{e.format || '—'}</span>
-                  <span className={t ? '' : 'muted'}>{t ? t.title : st === 'published' ? '' : 'vazifa yo\u2018q'}</span>
-                  <span className="r"><span className={`pill ${st === 'published' ? 'ok' : st === 'candidate' ? '' : 'warn'}`}>{STAGE_LABEL[st]}</span></span>
+                  <span className={t ? '' : 'muted'}>{t ? t.title : 'vazifa yo\u2018q'}</span>
                 </a>
               );
             })}
+            {active.length === 0 && <p className="muted small empty-line">Hamma epizodlar chiqdi. Keyingi mehmonni "+ epizod" bilan yozing.</p>}
+          </div>
+        )}
+        {out.length > 0 && (
+          <div className="ep-loose">
+            <button className="link-btn small" onClick={() => setShowOut(!showOut)}>Chiqqanlar: {out.length} {showOut ? '▴' : '▾'}</button>
+            {showOut && (
+              <div className="ep-table">
+                {out.map((e) => (
+                  <a key={e.id} className="ep-row out" href={`#/s/${space.key}/${e.id}`}>
+                    <span>{e.title}</span><span className="muted">{e.format || ''}</span><span className="muted">chiqdi ✓</span>
+                  </a>
+                ))}
+              </div>
+            )}
           </div>
         )}
         {loose.length > 0 && (
@@ -113,9 +124,9 @@ function Episode({ space, id }) {
   if (error) return <div className="card"><p>{error}</p><a href={`#/s/${space.key}`}>‹ {space.name}</a></div>;
   if (!ep) return <p className="muted">Yuklanmoqda…</p>;
 
-  async function setStage(stage) {
+  async function toggleOut() {
     haptic();
-    await api(`items/${ep.id}`, { method: 'PATCH', body: { stage } });
+    await api(`items/${ep.id}`, { method: 'PATCH', body: { stage: isOut(ep) ? 'candidate' : 'published' } });
     load();
   }
 
@@ -127,11 +138,11 @@ function Episode({ space, id }) {
           <p className="eyebrow">{space.name} · epizod{ep.format ? ` · ${ep.format}` : ''}</p>
           <h1>{ep.title}</h1>
         </div>
-        <button className="link-btn" onClick={() => setEdit(true)}>tahrirlash</button>
+        <div className="row gap">
+          <button className="link-btn" onClick={() => setEdit(true)}>tahrirlash</button>
+          <button className={`pill ${isOut(ep) ? 'ok' : ''} pay-btn`} onClick={toggleOut} title={isOut(ep) ? 'Chiqmagan deb qaytarish' : 'Epizod chiqdi deb belgilash'}>{isOut(ep) ? 'chiqdi ✓' : 'Chiqdi'}</button>
+        </div>
       </header>
-      <div className="chips ep-stages" role="group" aria-label="Holat">
-        {EP_STAGES.map(([k, l]) => <button key={k} className={`chip ${stageOf(ep) === k ? 'on' : ''}`} onClick={() => setStage(k)}>{l}</button>)}
-      </div>
       <div className="hub-grid three eq">
         <ItemList space={space} kind="roadmap" extra={{ parent_id: ep.id }} title="Roadmap" placeholder="Mehmon beradigan qadam…"
           empty="Mutaxassis beradigan aniq qadamlar, tartib bilan."
