@@ -1049,3 +1049,9 @@ button.pill { cursor: pointer; }
   .space-head .head-num.big { font-size: 26px; }
 }
 @media (max-width: 700px) { .kpis .kpi .kpi-value { font-size: 19px; } }
+.split-line > span:last-child { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+.cat-bars li.warn i { background: #e8c547; opacity: .9; }
+.cat-bars li.over i { background: var(--danger); opacity: 1; }
+.lim-left.warn { color: #e8c547; }
+.lim-left.over { color: var(--danger); }
+.cat-bars li > b { white-space: nowrap; }

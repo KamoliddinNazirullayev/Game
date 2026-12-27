@@ -17,6 +17,21 @@ const lastPick = () => { try { return JSON.parse(localStorage.getItem(LAST_KEY))
 export function debtLeft(x) {
   return x.direction === 'owe' ? Number(x.start_orig) + Number(x.moved) : Number(x.start_orig) - Number(x.moved);
 }
+/** Xarajat turlari va oylik limitlar (so'mda) Finance sozlamasida: "Ovqat;Taksi" va "Ovqat:3000000;Taksi:500000". */
+export function expTypes(space) {
+  const s = space.settings?.exp_types;
+  return s ? s.split(';').map((x) => x.trim()).filter(Boolean) : PERSONAL_EXPENSE;
+}
+export function expLimits(space) {
+  const out = {};
+  for (const p of String(space.settings?.limits || '').split(';')) {
+    const i = p.lastIndexOf(':');
+    if (i > 0 && Number(p.slice(i + 1)) > 0) out[p.slice(0, i)] = Number(p.slice(i + 1));
+  }
+  return out;
+}
+const limitTone = (spent, limit) => (spent > limit ? 'over' : spent >= limit * 0.8 ? 'warn' : '');
+
 const amt = (v, currency) => (currency === 'uzs' ? som(v) : money(v));
 
 export default function Finance({ space }) {
@@ -53,6 +68,19 @@ export default function Finance({ space }) {
   const owe = openDebts.filter((x) => x.direction === 'owe');
   const cats = v.by_category || [];
   const catMax = Math.max(1, ...cats.map((c) => c.amount));
+  // Limitlar so'mda: faqat so'm ko'rinishida solishtiriladi
+  const types = expTypes(space);
+  const limits = u ? expLimits(space) : {};
+  const spentBy = Object.fromEntries(cats.map((c) => [c.category, c.amount]));
+  const limited = types.filter((t) => limits[t]);
+  const rows = [
+    ...limited.map((t) => ({ category: t, amount: spentBy[t] || 0, n: cats.find((c) => c.category === t)?.n || 0, limit: limits[t] })),
+    ...cats.filter((c) => !limits[c.category]),
+  ];
+  const limitLeft = limited.reduce((a, t) => a + Math.max(0, limits[t] - (spentBy[t] || 0)), 0);
+  const plannedSum = planned.reduce((a, p) => a + (Number(p.amount_orig) || 0) * (p.currency === 'usd' ? (u?.rate || 0) : 1), 0);
+  const hasOpening = space.settings?.opening_uzs != null || space.settings?.opening_balance != null;
+  const free = u && hasOpening && limited.length ? v.balance - plannedSum - limitLeft : null;
 
   return (
     <>
@@ -64,7 +92,9 @@ export default function Finance({ space }) {
       <div className="kpis">
         <Kpi label="Kirim · bu oy" value={short(inc, { sign: true })} tone="pos" sub={v.transfer_in ? `${fmt(v.transfer_in)} loyihalardan` : 'maosh, dividend, boshqa'} />
         <Kpi label="Xarajat · bu oy" value={short(-v.expense)} sub={cats[0] ? `ko'pi: ${cats[0].category}` : 'hali yozilmagan'} />
-        <Kpi label="Oy natijasi" value={short(inc - out, { sign: true })} sub={v.transfer_out ? `${fmt(v.transfer_out)} loyihalarga o'tdi` : 'kirim − chiqim'} />
+        {free !== null
+          ? <Kpi label="Erkin pul" value={short(free)} tone={free < 0 ? 'neg' : ''} sub="qoldiq − to'lovlar − limit qoldig'i" />
+          : <Kpi label="Oy natijasi" value={short(inc - out, { sign: true })} sub={v.transfer_out ? `${fmt(v.transfer_out)} loyihalarga o'tdi` : 'kirim − chiqim'} />}
         <Kpi label="Qarzim" value={owe.length ? owe.map((x) => (x.currency === 'uzs' && debtLeft(x) >= 1e6 ? `${(debtLeft(x) / 1e6).toFixed(1).replace('.', ',').replace(',0', '')} mln` : amt(debtLeft(x), x.currency))).join(' · ') : '0'} sub={owe.length ? `${owe.length} ta qarz` : 'qarz yo\u2018q'} />
       </div>
       <div className="row gap fin-actions">
@@ -75,18 +105,25 @@ export default function Finance({ space }) {
       </div>
       <div className="hub-grid">
         <div className="hub-col">
-          <Panel title="Bu oy pul nimaga ketdi" right={v.expense ? fmt(v.expense) : ''}>
-            {cats.length ? (
+          <Panel title="Bu oy pul nimaga ketdi" right={<button className="link-btn" onClick={() => setSheet({ t: 'types' })}>turlar va limitlar</button>}>
+            {rows.length ? (
               <ul className="cat-bars">
-                {cats.map((c) => (
-                  <li key={c.category}>
-                    <span className="grow">{c.category}<span className="muted small"> · {c.n} ta</span></span>
-                    <b>{fmt(c.amount)}</b>
-                    <i style={{ width: `${Math.round((c.amount / catMax) * 100)}%` }} />
-                  </li>
-                ))}
+                {rows.map((c) => {
+                  const tone = c.limit ? limitTone(c.amount, c.limit) : '';
+                  return (
+                    <li key={c.category} className={tone}>
+                      <span className="grow">{c.category}<span className="muted small"> · {c.n} ta</span>
+                        {c.limit && <span className={`small lim-left ${tone}`}> · {c.amount > c.limit ? `${fmt(c.amount - c.limit)} oshdi` : `${fmt(c.limit - c.amount)} qoldi`}</span>}
+                      </span>
+                      <b>{fmt(c.amount)}{c.limit && <span className="muted small"> / {fmt(c.limit)}</span>}</b>
+                      <i style={{ width: `${Math.min(100, Math.round((c.amount / (c.limit || catMax)) * 100))}%` }} />
+                    </li>
+                  );
+                })}
               </ul>
             ) : <p className="muted small">Bu oy xarajat yozilmagan. "− Xarajat" bilan summa va turini yozing.</p>}
+            {v.expense > 0 && <p className="muted small">Jami: {fmt(v.expense)}{limited.length ? ` · limitlardan ${fmt(limitLeft)} qoldi` : ''}</p>}
+            {!u && Object.keys(expLimits(space)).length > 0 && <p className="muted small">Limitlar so'mda: ko'rish uchun "qoldiq"da so'mni tanlang.</p>}
           </Panel>
           <Panel title="Oxirgi yozuvlar">
             {d?.entries?.length ? <EntryList entries={d.entries.slice(0, 12)} onChanged={reload} /> : <p className="muted small">Hali yozuv yo'q.</p>}
@@ -124,7 +161,8 @@ export default function Finance({ space }) {
           </Panel>
         </div>
       </div>
-      {sheet?.t === 'expense' && <QuickExpense space={space} rate={d?.rate} plan={sheet.plan} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
+      {sheet?.t === 'types' && <TypesForm space={space} onClose={() => setSheet(null)} />}
+      {sheet?.t === 'expense' && <QuickExpense space={space} rate={d?.rate} plan={sheet.plan} types={types} limits={limits} spentBy={spentBy} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
       {sheet?.t === 'income' && <MoneyForm space={space} kind="income" onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
       {sheet?.t === 'transfer' && <TransferForm finance={space} projects={others} dir={sheet.dir} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
       {sheet?.t === 'opening' && <OpeningForm space={space} onClose={() => { setSheet(null); load(); }} />}
@@ -136,7 +174,7 @@ export default function Finance({ space }) {
 }
 
 /** Tez xarajat: summa va tur. Valyuta va naqd/naqdsiz oxirgi tanlovdan olinadi. */
-function QuickExpense({ space, rate, plan, onClose, onSaved }) {
+function QuickExpense({ space, rate, plan, types, limits, spentBy, onClose, onSaved }) {
   const last = lastPick();
   const [f, setF] = useState({
     amount: plan?.amount_orig ? String(Number(plan.amount_orig)) : '', category: plan?.category || '', note: plan?.title || '', day: localToday(),
@@ -161,8 +199,18 @@ function QuickExpense({ space, rate, plan, onClose, onSaved }) {
       <form onSubmit={save}>
         <label className="field"><span>Summa ({f.currency === 'uzs' ? "so'm" : '$'})</span><input className="big-input" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/\s/g, '') })} required autoFocus /></label>
         <div className="chips">
-          {PERSONAL_EXPENSE.map((c) => <button type="button" key={c} className={`chip ${f.category === c ? 'on' : ''}`} onClick={() => setF({ ...f, category: f.category === c ? '' : c })}>{c}</button>)}
+          {types.map((c) => <button type="button" key={c} className={`chip ${f.category === c ? 'on' : ''}`} onClick={() => setF({ ...f, category: f.category === c ? '' : c })}>{c}</button>)}
         </div>
+        {limits[f.category] && (() => {
+          const now = Number(f.amount) > 0 ? Number(f.amount) * (f.currency === 'usd' ? Number(f.rate || rate || 0) : 1) : 0;
+          const leftNow = limits[f.category] - (spentBy[f.category] || 0);
+          const after = leftNow - now;
+          return (
+            <p className={`small lim-left ${limitTone(limits[f.category] - after, limits[f.category])}`}>
+              {f.category}: bu oy {leftNow >= 0 ? `${som(leftNow)} qoldi` : `limitdan ${som(-leftNow)} oshgan`}{now > 0 ? ` · shu bilan ${after >= 0 ? `${som(after)} qoladi` : `${som(-after)} oshadi`}` : ''}
+            </p>
+          );
+        })()}
         <div className="row gap amount-segs">
           <div className="seg" role="group" aria-label="Valyuta">
             {[['uzs', "so'm"], ['usd', '$']].map(([k, l]) => <button type="button" key={k} className={f.currency === k ? 'on' : ''} onClick={() => setF({ ...f, currency: k })}>{l}</button>)}
@@ -180,6 +228,39 @@ function QuickExpense({ space, rate, plan, onClose, onSaved }) {
           </div>
         )}
         {error && <p className="error">{error}</p>}
+        <button className="btn wide">Saqlash</button>
+      </form>
+    </Sheet>
+  );
+}
+
+/** Xarajat turlari: qo'shish, nomini o'zgartirish, olib tashlash va oylik limit (ixtiyoriy). Eski yozuvlar o'z turini saqlaydi. */
+function TypesForm({ space, onClose }) {
+  const lim = expLimits(space);
+  const [rows, setRows] = useState(expTypes(space).map((name) => ({ name, limit: lim[name] ? String(lim[name]) : '' })));
+  const set = (i, k, val) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: val } : r)));
+  async function save(e) {
+    e.preventDefault();
+    const clean = rows.map((r) => ({ name: r.name.trim().replace(/[:;]/g, ' '), limit: Number(String(r.limit).replace(/\s/g, '')) || 0 })).filter((r) => r.name);
+    const names = [...new Set(clean.map((r) => r.name))];
+    await saveSetting(space, {
+      exp_types: names.join(';') || null,
+      limits: clean.filter((r) => r.limit > 0).map((r) => `${r.name}:${r.limit}`).join(';') || null,
+    });
+    onClose();
+  }
+  return (
+    <Sheet title="Xarajat turlari va oylik limit" onClose={onClose}>
+      <form onSubmit={save}>
+        <p className="muted small">Limit ixtiyoriy, so'mda. 80% ga yetganda sariq, oshsa qizil bo'ladi. Xarajat yozishni hech qachon to'xtatmaydi.</p>
+        {rows.map((r, i) => (
+          <div key={i} className="field-row split-row">
+            <label className="field"><span>Tur</span><input value={r.name} onChange={(e) => set(i, 'name', e.target.value)} maxLength={40} /></label>
+            <label className="field"><span>Oylik limit</span><input inputMode="numeric" value={r.limit} onChange={(e) => set(i, 'limit', e.target.value.replace(/[^\d]/g, ''))} placeholder="yo'q" /></label>
+            <button type="button" className="icon-btn small-x" onClick={() => setRows(rows.filter((_, j) => j !== i))} aria-label="Olib tashlash">✕</button>
+          </div>
+        ))}
+        <button type="button" className="link-btn small" onClick={() => setRows([...rows, { name: '', limit: '' }])}>+ tur</button>
         <button className="btn wide">Saqlash</button>
       </form>
     </Sheet>
@@ -263,6 +344,7 @@ function DebtMove({ space, debt, rate, onClose, onSaved }) {
 }
 
 function PlanForm({ space, onClose, onSaved }) {
+  const types = expTypes(space);
   const [f, setF] = useState({ title: '', amount_orig: '', currency: 'uzs', due_day: '', category: '' });
   const [error, setError] = useState('');
   async function save(e) {
@@ -285,7 +367,7 @@ function PlanForm({ space, onClose, onSaved }) {
           {[['uzs', "so'm"], ['usd', '$']].map(([k, l]) => <button type="button" key={k} className={f.currency === k ? 'on' : ''} onClick={() => setF({ ...f, currency: k })}>{l}</button>)}
         </div>
         <div className="chips">
-          {PERSONAL_EXPENSE.map((c) => <button type="button" key={c} className={`chip ${f.category === c ? 'on' : ''}`} onClick={() => setF({ ...f, category: f.category === c ? '' : c })}>{c}</button>)}
+          {types.map((c) => <button type="button" key={c} className={`chip ${f.category === c ? 'on' : ''}`} onClick={() => setF({ ...f, category: f.category === c ? '' : c })}>{c}</button>)}
         </div>
         {error && <p className="error">{error}</p>}
         <button className="btn wide">Saqlash</button>

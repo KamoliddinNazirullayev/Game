@@ -1000,6 +1000,12 @@ test('DB', { skip }, async (t) => {
     assert.equal(a1.dividend - a0.dividend, 100);
     assert.equal(a1.expense - a0.expense, 30, 'turi yo\u2018q xarajat ham hisobga kiradi');
     assert.equal(a0.profit - a1.profit, 30);
+    // Limitlar va turlar sozlamada saqlanadi; ro'yxat kursni ham qaytaradi
+    const longTypes = Array.from({ length: 40 }, (_, i) => `Tur ${i}`).join(';');
+    const sp = (await call(`spaces/${fin.id}`, { method: 'PATCH', headers: h, body: { settings: { exp_types: longTypes, limits: 'Tur 1:300000' } } })).body.space;
+    assert.equal(sp.settings.exp_types, longTypes);
+    assert.equal(sp.settings.limits, 'Tur 1:300000');
+    assert.ok((await call('spaces', { headers: h })).body.rate > 0);
   });
 
   await closeDb();
