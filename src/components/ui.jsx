@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, haptic, confirmAction } from '../api.js';
 import { localToday, addDaysLocal, shortDate } from '../format.js';
-import { useSpaces, parseQuick, changed, money, suffix, KIND_LABEL, som, METHOD_LABEL } from '../spaces.js';
+import { useSpaces, parseQuick, changed, money, suffix, KIND_LABEL, som, usd, usd as usdFmt, METHOD_LABEL } from '../spaces.js';
 import TaskRow from './TaskRow.jsx';
 import TaskForm from './TaskForm.jsx';
 import Sheet from './Sheet.jsx';
@@ -30,7 +30,17 @@ export function SpaceHead({ space, sub, right }) {
   );
 }
 
-export function Kpi({ label, value, sub, tone }) {
+/** Katta so'm summasini KPI kartasiga sig'diradi: "−2 100 000 so'm" → "−2,1 mln so'm". */
+function shortKpi(value) {
+  const m = typeof value === 'string' && value.match(/^([\u2212+]?)([\d ]+) so'm$/);
+  if (!m) return value;
+  const n = Number(m[2].replace(/ /g, ''));
+  if (n < 1e6) return value;
+  return `${m[1]}${(n / 1e6).toFixed(1).replace('.', ',').replace(',0', '')} mln so'm`;
+}
+
+export function Kpi({ label, value: raw, sub, tone }) {
+  const value = shortKpi(raw);
   return (
     <div className="card kpi">
       <p className="kpi-label">{label}</p>
@@ -187,8 +197,8 @@ export function EntryList({ entries, onChanged, showSpace = false }) {
               <span className="muted small"> · {shortDate(e.day)}{e.client_name && e.period && e.period !== String(e.day).slice(0, 7) ? ` · ${monthShort(e.period)} uchun` : ''}{e.client_name && e.note ? ` · ${e.note}` : ''}{!e.client_name && e.category && e.note ? ` · ${e.category}` : ''}{e.qty ? ` · ${e.qty} ta` : ''} · {METHOD_LABEL[e.method] || 'naqdsiz'}</span>
             </span>
             <span className="entry-amt">
-              <b className={e.kind === 'income' ? 'pos' : e.kind.startsWith('transfer') || e.kind.startsWith('debt') ? 'muted' : ''}>{plus ? '+' : '\u2212'}{e.currency === 'uzs' ? som(e.amount_orig) : money(e.amount).replace('\u2212', '')}</b>
-              {e.currency === 'uzs' && <span className="muted small">≈ {money(e.amount)}</span>}
+              <b className={e.kind === 'income' ? 'pos' : e.kind.startsWith('transfer') || e.kind.startsWith('debt') ? 'muted' : ''}>{plus ? '+' : '\u2212'}{e.currency === 'uzs' ? som(e.amount_orig) : usd(e.amount_orig ?? e.amount).replace('\u2212', '')}</b>
+              {e.currency === 'uzs' && <span className="muted small">≈ {usd(e.amount)}</span>}
             </span>
             <button className="icon-btn small-x" onClick={() => remove(e)} aria-label="Bekor qilish">✕</button>
           </li>
@@ -226,13 +236,13 @@ export function AmountFields({ f, setF, rate, label = 'Summa' }) {
         <label className="field"><span>{label} ({f.currency === 'uzs' ? "so'm" : '$'})</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/\s/g, '') })} required autoFocus /></label>
         {f.currency === 'uzs' && <label className="field"><span>Kurs: 1 $ = … so'm</span><input inputMode="decimal" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value.replace(/\s/g, '') })} required /></label>}
       </div>
-      {usd !== null && <p className="muted small">≈ {money(usd)}. Hisobotlarda shu kurs bilan dollarga aylantiriladi, keyin kurs o'zgarsa ham eski summa o'zgarmaydi.</p>}
+      {usd !== null && <p className="muted small">≈ {usdFmt(usd)}. Hisobotlarda shu kurs bilan dollarga aylantiriladi, keyin kurs o'zgarsa ham eski summa o'zgarmaydi.</p>}
     </>
   );
 }
 
 /** Shaxsiy xarajat turlari (jadvalda haqiqatda ishlatilganlari). */
-export const PERSONAL_EXPENSE = ['Ovqat', 'Taksi', 'Uy', 'Oila', 'Xarid va kiyim', 'Sport', "Ta'lim", 'Dam olish', 'Obunalar', 'Shaxsiy', 'Boshqa'];
+export const PERSONAL_EXPENSE = ['Ovqat', 'Taksi', 'Kiyim', 'Uchrashuv', 'Uy', 'Oila', 'Xarid', 'Sport', "Ta'lim", 'Dam olish', 'Obunalar', 'Shaxsiy', 'Boshqa'];
 /** Agentlik xarajat turlari. "Dividend" foydaga kirmaydi, alohida ko'rsatiladi. */
 export const AGENCY_EXPENSE = ['Obunalar', 'Oyliklar', 'Marketing', "Ta'lim", 'Taksi', 'Mijoz xarajatlari', 'Arenda', 'Dividend', 'Boshqa'];
 
@@ -360,7 +370,7 @@ export function CashLines({ cash }) {
       {cash.map((c) => (
         <div key={`${c.currency}-${c.method}`} className="cash-cell">
           <span className="muted small">{c.method === 'cash' ? 'Naqd' : 'Naqdsiz'} {c.currency === 'uzs' ? "so'm" : 'dollar'}</span>
-          <b className={c.balance < 0 ? 'neg' : ''}>{c.currency === 'uzs' ? som(c.balance) : money(c.balance)}</b>
+          <b className={c.balance < 0 ? 'neg' : ''}>{c.currency === 'uzs' ? som(c.balance) : usd(c.balance)}</b>
         </div>
       ))}
     </div>

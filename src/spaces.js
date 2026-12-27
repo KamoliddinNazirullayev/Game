@@ -4,6 +4,9 @@ import { api } from './api.js';
 // Bo'limlar ro'yxati butun ilova bo'ylab bitta: menyu, sahifalar va tez qo'shish bir manbadan o'qiydi
 let cache = null;
 let totals = { open: 0, today: 0 };
+/** Ko'rsatish valyutasi: Finance sozlamasidan (standart so'm) va oxirgi kurs. */
+const display = { currency: 'uzs', rate: null };
+export const displayInfo = () => display;
 const listeners = new Set();
 
 export const spaceTotals = () => totals;
@@ -13,6 +16,8 @@ export async function reloadSpaces() {
     const d = await api('spaces');
     cache = d.spaces;
     totals = d.totals || totals;
+    display.rate = Number(d.rate) || null;
+    display.currency = cache.find((s) => s.kind === 'finance')?.settings?.currency || 'uzs';
   } catch {
     cache = cache || [];
   }
@@ -55,7 +60,17 @@ export function suffix(name, suf) {
   return `${name}'${suf}`;
 }
 
-export function money(v, { sign = false } = {}) {
+/** Hisobotdagi summa (dollar ekvivalentida saqlangan): so'm rejimida oxirgi kurs bilan so'mda ko'rsatiladi. */
+export function money(v, opts = {}) {
+  if (display.currency === 'uzs' && display.rate) {
+    const n = (Number(v) || 0) * display.rate;
+    return `${n < 0 ? '\u2212' : opts.sign && n > 0 ? '+' : ''}${som(Math.abs(n))}`;
+  }
+  return usd(v, opts);
+}
+
+/** Aniq dollar summa (asl valyutasi dollar bo'lganda). */
+export function usd(v, { sign = false } = {}) {
   const n = Number(v) || 0;
   const abs = Math.abs(Math.round(n)).toLocaleString('ru-RU').replace(/\u00a0/g, ' ');
   const pre = n < 0 ? '\u2212' : sign && n > 0 ? '+' : '';

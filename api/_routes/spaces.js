@@ -39,7 +39,7 @@ function readSettings(v, current = {}) {
     if (!/^[a-z_]{1,32}$/.test(k)) continue;
     if (val === null || val === '') delete out[k];
     else if (typeof val === 'number' && Number.isFinite(val)) out[k] = val;
-    else if (typeof val === 'string') out[k] = val.slice(0, k === 'split' ? 600 : 200);
+    else if (typeof val === 'string') out[k] = val.slice(0, ['split', 'exp_types', 'limits'].includes(k) ? 2000 : 200);
   }
   return out;
 }
@@ -55,7 +55,7 @@ export default async function spaces(req, res, [idPart, action]) {
         `SELECT COUNT(*)::int AS open, COUNT(*) FILTER (WHERE t.status = 'in_progress' OR t.due_date <= $1)::int AS today FROM lifeos.tasks t WHERE ${OPEN}`,
         [day],
       );
-      return res.status(200).json({ spaces: await listSpaces(day, { archived: req.query.archived === '1' }), totals, today: day });
+      return res.status(200).json({ spaces: await listSpaces(day, { archived: req.query.archived === '1' }), totals, today: day, rate: await latestRate() });
     }
     if (req.method === 'POST') {
       const name = text(body.name, { max: 60 });
