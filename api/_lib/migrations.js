@@ -72,6 +72,7 @@ const LAUNCH_STEPS = [
 // Eski vazifa va maqsadlarni bo'limga ko'chirish uchun aniq so'zlar (umumiy so'zlar ataylab yo'q)
 const MATCH = [['synonym', 'synonym'], ['adpulce', 'adpulce'], ['daraja', 'daraja'], ['masterclass', 'master-class'], ['masterclass', 'master class'], ['masterclass', 'masterclass']]
   .map(([k, w]) => `(${lit(k)}, ${lit(w)})`).join(', ');
+// Eski tayyor bosqichlar (v10). v15 ularni yangi tartib va amaliy sinovlarga o'tkazadi.
 const LEARNING_STAGES = [
   'Asoslar: voronka, unit-ekonomika',
   'Meta Ads: tuzilma va kampaniyalar',
@@ -584,6 +585,46 @@ export const MIGRATIONS = [
         created_at TIMESTAMPTZ NOT NULL DEFAULT now()
       )`,
       'CREATE INDEX IF NOT EXISTS prayer_qaza_day ON lifeos.prayer_qaza (day)',
+    ],
+  },
+  {
+    version: 15,
+    name: 'learning_tests',
+    statements: [
+      // Bilim: har bosqichning amaliy sinovi (body) va yopilgandagi isbot (proof). Tayyor bosqichlar yangi tartibga o'tadi,
+      // faqat nomi o'zgartirilmagan bo'lsa; vazifalar va yopilgan holat saqlanadi.
+      'ALTER TABLE lifeos.items ADD COLUMN IF NOT EXISTS proof TEXT',
+      `UPDATE lifeos.items SET title = 'Mijoz va offer', position = 1, body = COALESCE(body, '5 ta mijoz bilan intervyu qiling va ularning o''z so''zlari bilan bitta offer yozing.'), updated_at = now() WHERE kind = 'stage' AND title = 'Offer va customer research' AND space_id IN (SELECT id FROM lifeos.spaces WHERE kind = 'learning')`,
+      `UPDATE lifeos.items SET title = 'Voronka va unit-ekonomika', position = 2, body = COALESCE(body, 'Bitta mijoz uchun CAC, LTV va zararsiz CPL''ni hisoblang.'), updated_at = now() WHERE kind = 'stage' AND title = 'Asoslar: voronka, unit-ekonomika' AND space_id IN (SELECT id FROM lifeos.spaces WHERE kind = 'learning')`,
+      `UPDATE lifeos.items SET title = 'Meta Ads tuzilmasi', position = 3, body = COALESCE(body, 'Yozma gipoteza va to''xtatish qoidasi bilan bitta kampaniya ishga tushiring.'), updated_at = now() WHERE kind = 'stage' AND title = 'Meta Ads: tuzilma va kampaniyalar' AND space_id IN (SELECT id FROM lifeos.spaces WHERE kind = 'learning')`,
+      `UPDATE lifeos.items SET title = 'Kreativ strategiya va auksion', position = 4, body = COALESCE(body, '5 ta kreativni hook rate, hold rate va CPM bo''yicha sinang va xulosa yozing.'), updated_at = now() WHERE kind = 'stage' AND title = 'Auksion, CPM va kreativ strategiya' AND space_id IN (SELECT id FROM lifeos.spaces WHERE kind = 'learning')`,
+      `UPDATE lifeos.items SET title = 'Analitika', position = 5, body = COALESCE(body, 'Bitta mijoz voronkasida pul qayerda yo''qolishini toping: CPL → CPQL → sotuv.'), updated_at = now() WHERE kind = 'stage' AND title = 'Analitika: CPQL, CAC, LTV' AND space_id IN (SELECT id FROM lifeos.spaces WHERE kind = 'learning')`,
+      `UPDATE lifeos.items SET title = 'Strategiya', position = 6, body = COALESCE(body, '3 ta real mijoz uchun to''liq strategiya yozing va himoya qiling.'), updated_at = now() WHERE kind = 'stage' AND title = 'Strategiya yozish: 3 ta real mijoz' AND space_id IN (SELECT id FROM lifeos.spaces WHERE kind = 'learning')`,
+    ],
+  },
+  {
+    version: 16,
+    name: 'learning_road',
+    statements: [
+      // Bilim xaritasi: har bosqichda darslar (lesson, parent_id = bosqich). Faqat darsi yo'q tayyor bosqichlarga qo'shiladi;
+      // bosqich allaqachon yopilgan bo'lsa, darslari ham yopilgan bo'ladi.
+      'ALTER TABLE lifeos.items DROP CONSTRAINT IF EXISTS items_kind_check',
+      "ALTER TABLE lifeos.items ADD CONSTRAINT items_kind_check CHECK (kind IN ('topic','note','content','step','stage','course','tool','date','plan','episode','roadmap','question','lesson'))",
+      `INSERT INTO lifeos.items (space_id, kind, title, position, parent_id, done_at)
+        SELECT s.space_id, 'lesson', v.title, v.pos, s.id, s.done_at
+        FROM lifeos.items s JOIN (VALUES ('Mijoz va offer', 'Mijoz muammosi', 1), ('Mijoz va offer', 'Custdev suhbati', 2), ('Mijoz va offer', 'Offer tuzilmasi', 3), ('Voronka va unit-ekonomika', 'Voronka bosqichlari', 1), ('Voronka va unit-ekonomika', 'CAC va LTV', 2), ('Voronka va unit-ekonomika', 'Zararsiz CPL', 3), ('Meta Ads tuzilmasi', 'Kampaniya maqsadi', 1), ('Meta Ads tuzilmasi', 'Auditoriya va byudjet', 2), ('Meta Ads tuzilmasi', 'Gipoteza va to''xtatish qoidasi', 3), ('Kreativ strategiya va auksion', 'Auksion va CPM', 1), ('Kreativ strategiya va auksion', 'Hook va hold rate', 2), ('Kreativ strategiya va auksion', 'Kreativ test tizimi', 3), ('Analitika', 'CPL''dan CPQL''gacha', 1), ('Analitika', 'Lid sifati va sotuv', 2), ('Analitika', 'Hisobot va xulosa', 3), ('Strategiya', 'Bozor va raqobat', 1), ('Strategiya', 'Media-plan', 2), ('Strategiya', 'Strategiyani himoya qilish', 3)) AS v(stage, title, pos) ON v.stage = s.title
+        WHERE s.kind = 'stage' AND s.archived_at IS NULL
+          AND s.space_id IN (SELECT id FROM lifeos.spaces WHERE kind = 'learning')
+          AND NOT EXISTS (SELECT 1 FROM lifeos.items l WHERE l.parent_id = s.id AND l.kind = 'lesson')`,
+    ],
+  },
+  {
+    version: 17,
+    name: 'remove_family',
+    statements: [
+      // Oila bo'limi olib tashlandi: vazifalari Umumiy vazifalarga o'tadi, bo'lim arxivlanadi (ma'lumot o'chirilmaydi).
+      "UPDATE lifeos.tasks SET space_id = NULL, item_id = NULL WHERE space_id IN (SELECT id FROM lifeos.spaces WHERE kind = 'family')",
+      "UPDATE lifeos.spaces SET archived_at = now() WHERE kind = 'family' AND archived_at IS NULL",
     ],
   },
 ];

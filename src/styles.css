@@ -1072,3 +1072,84 @@ button.pill { cursor: pointer; }
 .prayer-rows li, .prayer-days li { display: flex; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); }
 .prayer-manual { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 8px; }
 .check-line { display: flex !important; justify-content: flex-start; text-align: left; } .check-line input { width: auto !important; flex: 0 0 auto; margin: 0; }
+
+/* Bilim: bosqichlar va amaliy sinov */
+.learn-path { list-style: none; margin: 0 0 8px; padding: 0; }
+.learn-stage { border-top: 1px solid var(--line); }
+.learn-stage:first-child { border-top: 0; }
+.learn-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 0; background: none; border: 0; color: inherit; text-align: left; cursor: pointer; }
+.learn-head .grow { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.learn-sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.learn-stage .step-dot { flex: 0 0 28px; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; border: 1.5px solid var(--line); font-size: 13px; font-weight: 700; }
+.learn-stage.now .step-dot { border-color: var(--c); color: var(--c); }
+.learn-stage.done .step-dot { background: var(--c); border-color: var(--c); color: #0b0b12; }
+.learn-stage.done .step-title { color: var(--muted); }
+.learn-body { padding: 0 0 14px 40px; }
+.learn-test { border: 1px solid var(--line); border-left: 3px solid var(--c); border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+.learn-test p { margin: 4px 0 8px; }
+.learn-test.passed { opacity: .85; }
+.mini-select { background: transparent; color: var(--muted); border: 1px solid var(--line); border-radius: 8px; padding: 4px 6px; font-size: 12.5px; max-width: 150px; }
+@media (max-width: 700px) { .learn-body { padding-left: 0; } }
+
+/* Bilim xaritasi */
+.road-card { padding-bottom: 14px; }
+.road-top { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; }
+.road-top h2 { margin: 0; white-space: nowrap; }
+.road-progress { flex: 1; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.road-progress i { display: block; height: 100%; background: linear-gradient(90deg, var(--c), #8B5CF6); }
+.road { position: relative; padding: 6px 0 4px; --band: 18px; --road: color-mix(in srgb, var(--text) 13%, var(--surface)); --mid: color-mix(in srgb, var(--text) 38%, transparent); }
+.road-start { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .08em; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); margin: 0 0 4px 12px; }
+/* Har qator: sarlavha (30px) + tugunlar; yo'l tuguning markazidan (59px) o'tadi */
+.road-row { position: relative; padding: 4px 0 18px; }
+.road-stage-name { height: 18px; margin: 0 0 12px; text-align: center; font-size: 12px; color: var(--nc); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.road-nodes { position: relative; display: flex; justify-content: space-between; align-items: flex-start; padding: 0 56px; }
+.road-row.rev .road-nodes { flex-direction: row-reverse; }
+/* To'g'ri yo'l: keng tasma, bosib o'tilgan qismi yorqin */
+.road-nodes::before { content: ''; position: absolute; left: 104px; right: 104px; top: calc(25px - var(--band) / 2); height: var(--band); border-radius: 2px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--nc) 70%, var(--road)) var(--dp), var(--road) var(--dp)); }
+.road-row.rev .road-nodes::before { background: linear-gradient(270deg, color-mix(in srgb, var(--nc) 70%, var(--road)) var(--dp), var(--road) var(--dp)); }
+.road-nodes::after { content: ''; position: absolute; left: 104px; right: 104px; top: 24px; border-top: 2px dashed var(--mid); }
+/* Qator oxiridagi burilish: bo'sh chetdan o'tadi, yozuvlarga tegmaydi */
+.road-row:not(.last)::after, .road-row:not(.last)::before { content: ''; position: absolute; right: 14px; top: calc(59px - var(--band) / 2); bottom: calc(-59px - var(--band) / 2); width: 90px; border: var(--band) solid var(--road); border-left: 0; border-radius: 0 44px 44px 0; }
+.road-row.full:not(.last)::after { border-color: color-mix(in srgb, var(--nc) 70%, var(--road)); }
+.road-row:not(.last)::before { z-index: 1; top: 58px; bottom: -60px; right: calc(14px + var(--band) / 2 - 1px); width: calc(90px - var(--band) / 2); border: 2px dashed var(--mid); border-left: 0; border-radius: 0 36px 36px 0; }
+.road-row:not(.last)::after { z-index: 0; }
+.road-row.rev:not(.last)::after { right: auto; left: 14px; border: var(--band) solid var(--road); border-right: 0; border-radius: 44px 0 0 44px; }
+.road-row.rev.full:not(.last)::after { border-color: color-mix(in srgb, var(--nc) 70%, var(--road)); }
+.road-row.rev:not(.last)::before { right: auto; left: calc(14px + var(--band) / 2 - 1px); border: 2px dashed var(--mid); border-right: 0; border-radius: 36px 0 0 36px; }
+.road-nodes { z-index: 2; }
+.road-node { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; width: 96px; background: none; border: 0; color: inherit; cursor: pointer; padding: 0; }
+.road-dot { position: relative; width: 44px; height: 44px; margin-top: 3px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 15px; color: #fff; background: color-mix(in srgb, var(--nc) 30%, var(--surface, #17171f)); border: 2px solid var(--nc); box-shadow: 0 0 0 4px var(--surface); }
+.road-node.done .road-dot { background: var(--nc); }
+.road-node.test .road-dot { width: 52px; height: 52px; margin-top: -1px; font-size: 20px; border-width: 3px; }
+.road-check { position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; border-radius: 50%; background: #22C55E; color: #fff; font-size: 11px; display: grid; place-items: center; border: 2px solid var(--bg, #0b0b12); }
+.road-label { font-size: 12px; line-height: 1.25; text-align: center; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.road-node.cur .road-label { color: var(--text, #fff); font-weight: 600; }
+.road-node.cur .road-dot { box-shadow: 0 0 0 4px var(--surface), 0 0 0 8px color-mix(in srgb, var(--nc) 40%, transparent); }
+.road-text { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.road-here { white-space: nowrap; font-size: 10.5px; font-weight: 700; padding: 2px 8px; border-radius: 999px; background: var(--accent); color: #fff; }
+.road-finish { display: flex; align-items: center; gap: 10px; justify-content: flex-end; padding: 4px 40px 6px; }
+.road-finish.left { justify-content: flex-start; }
+.road-flag { font-size: 22px; color: #EAB308; }
+.node-desc { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
+.node-desc p { margin: 4px 0 10px; }
+.node-sheet .eyebrow { color: var(--nc); }
+@media (max-width: 700px) {
+  /* Telefonda yo'l tik ketadi: chapda tasma, tugunlar uning ustida, nomlar o'ngda */
+  .road-nodes::before, .road-nodes::after { display: none !important; }
+  .road-row, .road-row:not(.last) { padding: 4px 0 8px; }
+  .road-row::before, .road-row:not(.last)::before, .road-row.rev:not(.last)::before { content: ''; position: absolute; z-index: 0; left: calc(42px - var(--band) / 2); right: auto; top: 0; bottom: 0; width: var(--band); height: auto; border: 0; border-radius: 0; background: var(--road); }
+  .road-row.full::before, .road-row.full:not(.last)::before, .road-row.rev.full:not(.last)::before { background: color-mix(in srgb, var(--nc) 70%, var(--road)); }
+  .road-row::after, .road-row:not(.last)::after, .road-row.rev:not(.last)::after { content: ''; position: absolute; z-index: 0; left: 41px; right: auto; top: 0; bottom: 0; width: 0; height: auto; border: 0; border-left: 2px dashed var(--mid); border-radius: 0; }
+  .road-stage-name, .road-row.rev .road-stage-name { position: relative; z-index: 2; text-align: left; margin: 6px 0 10px 76px; height: auto; white-space: normal; }
+  .road-nodes, .road-row.rev .road-nodes { flex-direction: column; align-items: flex-start; gap: 18px; padding: 4px 0 4px 16px; }
+  .road-node { flex-direction: row; width: auto; gap: 12px; }
+  .road-node.lesson .road-dot { margin-left: 4px; margin-right: 4px; }
+  .road-label { text-align: left; max-width: 190px; }
+  .road-text { align-items: flex-start; }
+  .road-finish, .road-finish.left { justify-content: flex-start; padding: 10px 0 6px 30px; }
+  .road-start { position: relative; z-index: 2; margin: 0 0 6px 14px; }
+  .road-top h2 { display: none; }
+}
+.quiet-line { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; color: inherit; text-decoration: none; }
+.quiet-line > span { display: block; }

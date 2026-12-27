@@ -6,6 +6,7 @@ import { useSpaces, changed, money } from '../spaces.js';
 import { AddLine, useAddTask, TaskList, Panel, SpaceChip } from '../components/ui.jsx';
 import Sheet from '../components/Sheet.jsx';
 import { TodayPrayers } from './space/Prayer.jsx';
+import { buildRoad } from './space/Learning.jsx';
 
 const CHECK = <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2.2" /></svg>;
 const BIG = 30; // daqiqa: shundan katta ish "katta ish" hisoblanadi
@@ -42,9 +43,8 @@ export default function TodayHub() {
     return () => window.removeEventListener('lifeos:changed', load);
   }, [load]);
 
-  // O'ng ustun: Bilim, Oila, Pul. Bo'limlar topilgach yuklanadi.
+  // O'ng ustun: Bilim, Pul. Bo'limlar topilgach yuklanadi.
   const learning = spaces.find((s) => s.kind === 'learning');
-  const family = spaces.find((s) => s.kind === 'family');
   const finance = spaces.find((s) => s.kind === 'finance');
   const prayerSp = spaces.find((s) => s.kind === 'prayer');
   const [prayer, setPrayer] = useState(null);
@@ -52,10 +52,12 @@ export default function TodayHub() {
     if (prayerSp) api('prayer').then(setPrayer).catch(() => setPrayer(null));
   }, [prayerSp?.id, prayerSp?.settings]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (learning) api(`tasks?view=open&space_id=${learning.id}`).then((d) => setSide((x) => ({ ...x, learn: d.tasks[0] || null }))).catch(() => {});
-    if (family) api(`items?space_id=${family.id}&kind=date`).then((d) => setSide((x) => ({ ...x, dates: d.items }))).catch(() => {});
+    if (learning) {
+      Promise.all([api(`items?space_id=${learning.id}&kind=stage`), api(`items?space_id=${learning.id}&kind=lesson`)])
+        .then(([st, ls]) => setSide((x) => ({ ...x, step: buildRoad(st.items, ls.items).current || null }))).catch(() => {});
+    }
     if (finance) api(`money?space_id=${finance.id}`).then((d) => setSide((x) => ({ ...x, balance: d.balance }))).catch(() => {});
-  }, [learning?.id, family?.id, finance?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [learning?.id, finance?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const add = useAddTask({ defaultWhen: 'today' });
   const main = tasks ? pickMain(tasks, plan) : null;
@@ -91,7 +93,6 @@ export default function TodayHub() {
     changed();
   }
 
-  const nextDate = upcomingDate(side.dates, today);
   const allDone = tasks && tasks.length === 0 && doneToday.length > 0;
 
   return (
@@ -159,14 +160,10 @@ export default function TodayHub() {
             )}
           </Panel>
           {learning && (
-            <Panel title={`${learning.name} · bugun`} right={<a href={`#/s/${learning.key}`}>yo'l ›</a>}>
-              {side.learn ? <TaskList tasks={[side.learn]} today={today} onChanged={() => { load(); changed(); }} /> : <p className="muted small">Joriy bosqichda ochiq ish yo'q.</p>}
-            </Panel>
-          )}
-          {family && nextDate && (
-            <Panel title={family.name} right={<a href={`#/s/${family.key}`}>ochish ›</a>}>
-              <div className="money-line"><span>{nextDate.title}</span><span className="muted">{nextDate.days === 0 ? 'bugun' : `${nextDate.days} kun`}</span></div>
-            </Panel>
+            <a className="card quiet-line" href={`#/s/${learning.key}`}>
+              <span className="muted small">{learning.name} · keyingi qadam</span>
+              <span>{side.step ? `${side.step.n}. ${side.step.type === 'test' ? `Sinov: ${side.step.title}` : side.step.title}` : "Yo'l tugadi"} ›</span>
+            </a>
           )}
           {finance && side.balance !== undefined && (
             <Panel title="Pul" right={<a href={`#/s/${finance.key}`}>{finance.name} ›</a>}>
@@ -226,21 +223,4 @@ export function MainCard({ task: t, space, canPick, onPick, onChanged }) {
       </div>
     </section>
   );
-}
-
-/** Eng yaqin muhim sana (har yili takrorlanadi), 14 kun ichida. */
-export function upcomingDate(dates, today) {
-  if (!dates?.length || !today) return null;
-  const t = new Date(today + 'T12:00:00Z');
-  let best = null;
-  for (const d of dates) {
-    if (!d.day) continue;
-    const [, m, dd] = d.day.split('-').map(Number);
-    let next = new Date(Date.UTC(t.getUTCFullYear(), m - 1, dd, 12));
-    if (d.format !== 'once' && next < t) next = new Date(Date.UTC(t.getUTCFullYear() + 1, m - 1, dd, 12));
-    if (d.format === 'once') next = new Date(d.day + 'T12:00:00Z');
-    const days = Math.round((next - t) / 86400000);
-    if (days >= 0 && days <= 14 && (!best || days < best.days)) best = { title: d.title, days };
-  }
-  return best;
 }

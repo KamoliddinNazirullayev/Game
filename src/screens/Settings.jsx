@@ -195,7 +195,7 @@ function CapacitySettings({ settings, onSaved }) {
   );
 }
 
-const NEW_KINDS = ['basic', 'agency', 'product', 'content', 'launch', 'learning', 'tools', 'family'];
+const NEW_KINDS = ['basic', 'agency', 'product', 'content', 'launch', 'learning', 'tools'];
 
 /** Bo'limlar: yangi qo'shish va menyudan olinganlarni qaytarish. Tartib va rang har bo'lim sahifasidagi ✎ orqali. */
 function SpacesSettings() {

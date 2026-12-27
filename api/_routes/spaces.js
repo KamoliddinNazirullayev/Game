@@ -110,7 +110,7 @@ export default async function spaces(req, res, [idPart, action]) {
 
 // ---------- Umumiy CRUD: items, clients, leads ----------
 
-const ITEM_KINDS = ['topic', 'note', 'content', 'step', 'stage', 'course', 'tool', 'date', 'plan', 'episode', 'roadmap', 'question'];
+const ITEM_KINDS = ['topic', 'note', 'content', 'step', 'stage', 'course', 'tool', 'date', 'plan', 'episode', 'roadmap', 'question', 'lesson'];
 const EPISODE_STAGES = ['candidate', 'agreed', 'prep', 'shot', 'edit', 'published'];
 const CONTENT_STAGES = ['idea', 'script', 'shoot', 'edit', 'published'];
 
@@ -185,7 +185,7 @@ export const items = crud({
     kind: { required: true, read: (v) => oneOf(v, ITEM_KINDS) },
     title: t(300, true), body: t(4000), format: t(40), url: t(500), day: d,
     stage: { required: true, read: (v, all) => (all.kind === 'content' ? oneOf(v, CONTENT_STAGES, 'idea') : all.kind === 'episode' ? oneOf(v, EPISODE_STAGES, 'candidate') : text(v, { max: 40, required: false })) },
-    position: i, progress_done: i, progress_total: i,
+    position: i, progress_done: i, progress_total: i, proof: t(1000),
     parent_id: { read: (v) => (v === null || v === undefined || v === '' ? null : int(v, 1, 1e9)) },
   },
 });
