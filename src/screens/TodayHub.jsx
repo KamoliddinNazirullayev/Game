@@ -6,6 +6,7 @@ import { useSpaces, changed, money } from '../spaces.js';
 import { AddLine, useAddTask, TaskList, Panel, SpaceChip } from '../components/ui.jsx';
 import Sheet from '../components/Sheet.jsx';
 import { TodayPrayers } from './space/Prayer.jsx';
+import { buildRoad } from './space/Learning.jsx';
 
 const CHECK = <svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3 8.5l3 3 7-7" fill="none" stroke="currentColor" strokeWidth="2.2" /></svg>;
 const BIG = 30; // daqiqa: shundan katta ish "katta ish" hisoblanadi
@@ -52,7 +53,10 @@ export default function TodayHub() {
     if (prayerSp) api('prayer').then(setPrayer).catch(() => setPrayer(null));
   }, [prayerSp?.id, prayerSp?.settings]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (learning) api(`tasks?view=open&space_id=${learning.id}`).then((d) => setSide((x) => ({ ...x, learn: d.tasks[0] || null }))).catch(() => {});
+    if (learning) {
+      Promise.all([api(`items?space_id=${learning.id}&kind=stage`), api(`items?space_id=${learning.id}&kind=lesson`)])
+        .then(([st, ls]) => setSide((x) => ({ ...x, step: buildRoad(st.items, ls.items).current || null }))).catch(() => {});
+    }
     if (family) api(`items?space_id=${family.id}&kind=date`).then((d) => setSide((x) => ({ ...x, dates: d.items }))).catch(() => {});
     if (finance) api(`money?space_id=${finance.id}`).then((d) => setSide((x) => ({ ...x, balance: d.balance }))).catch(() => {});
   }, [learning?.id, family?.id, finance?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -159,9 +163,10 @@ export default function TodayHub() {
             )}
           </Panel>
           {learning && (
-            <Panel title={`${learning.name} · bugun`} right={<a href={`#/s/${learning.key}`}>yo'l ›</a>}>
-              {side.learn ? <TaskList tasks={[side.learn]} today={today} onChanged={() => { load(); changed(); }} /> : <p className="muted small">Joriy bosqichda ochiq ish yo'q.</p>}
-            </Panel>
+            <a className="card quiet-line" href={`#/s/${learning.key}`}>
+              <span className="muted small">{learning.name} · keyingi qadam</span>
+              <span>{side.step ? `${side.step.n}. ${side.step.type === 'test' ? `Sinov: ${side.step.title}` : side.step.title}` : "Yo'l tugadi"} ›</span>
+            </a>
           )}
           {family && nextDate && (
             <Panel title={family.name} right={<a href={`#/s/${family.key}`}>ochish ›</a>}>

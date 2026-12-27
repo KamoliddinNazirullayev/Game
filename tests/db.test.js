@@ -879,6 +879,22 @@ test('DB', { skip }, async (t) => {
     assert.ok(ov2.projects.every((p) => typeof p.done_month === 'number' && typeof p.minutes_month === 'number'));
     const st = (await call('items', { headers: h, query: { space_id: String(spaces.find((s) => s.key === 'learning').id), kind: 'stage' } })).body.items;
     assert.equal(st.length, 6);
+    // Tayyor bosqichlar yangi tartibda, har birida amaliy sinov
+    assert.deepEqual(st.map((x) => x.title), ['Mijoz va offer', 'Voronka va unit-ekonomika', 'Meta Ads tuzilmasi', 'Kreativ strategiya va auksion', 'Analitika', 'Strategiya']);
+    assert.ok(st.every((x) => x.body && x.body.length > 10));
+    // Sinov topshirilganda isbot bilan yopiladi
+    const closed = (await call(`items/${st[0].id}`, { method: 'PATCH', headers: h, body: { done: true, proof: '5 ta intervyu', url: 'https://example.com' } })).body.item;
+    assert.ok(closed.done_at);
+    assert.equal(closed.proof, '5 ta intervyu');
+    // Kurs bosqichga biriktiriladi
+    const course = (await call('items', { method: 'POST', headers: h, body: { space_id: st[0].space_id, kind: 'course', title: 'Kurs', parent_id: st[1].id } })).body.item;
+    assert.equal(course.parent_id, st[1].id);
+    await call(`items/${st[0].id}`, { method: 'PATCH', headers: h, body: { done: false } });
+    await call(`items/${course.id}`, { method: 'DELETE', headers: h });
+    // Xarita: har bosqichda 3 ta dars
+    const ls = (await call('items', { headers: h, query: { space_id: String(st[0].space_id), kind: 'lesson' } })).body.items;
+    assert.equal(ls.length, 18);
+    assert.ok(st.every((x) => ls.filter((l) => l.parent_id === x.id).length === 3));
     await call(`tasks/${task.id}`, { method: 'DELETE', headers: h });
   });
 
