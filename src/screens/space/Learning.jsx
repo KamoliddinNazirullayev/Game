@@ -74,23 +74,32 @@ export default function Learning({ space }) {
         {stages === null ? <p className="muted small">Yuklanmoqda…</p> : (
           <div className="road">
             <span className="road-start">START</span>
-            {road.rows.map((r, ri) => (
-              <div key={r.stage.id} className={`road-row ${ri % 2 ? 'rev' : ''} ${ri === road.rows.length - 1 ? 'last' : ''}`} style={{ '--nc': r.color }}>
+            {road.rows.map((r, ri) => {
+              // Yo'lning bosib o'tilgan qismi: boshidan ketma-ket bajarilgan tugunlargacha
+              const run = r.nodes.findIndex((n) => !n.done_at);
+              const k = run === -1 ? r.nodes.length : run;
+              const dp = r.nodes.length > 1 ? Math.max(0, (k - 1) / (r.nodes.length - 1)) : 0;
+              const full = k === r.nodes.length && k > 0;
+              return (
+              <div key={r.stage.id} className={`road-row ${ri % 2 ? 'rev' : ''} ${ri === road.rows.length - 1 ? 'last' : ''} ${full ? 'full' : ''}`} style={{ '--nc': r.color, '--dp': `${dp * 100}%` }}>
                 <p className="road-stage-name">{ri + 1}. {r.stage.title}{r.stage.done_at ? ' ✓' : ''}</p>
                 <div className="road-nodes">
                   {r.nodes.map((n, k) => {
                     const cur = road.current?.id === n.id;
                     return (
                       <button key={n.id} className={`road-node ${n.type} ${n.done_at ? 'done' : ''} ${cur ? 'cur' : ''}`} style={{ '--zig': [0, 1, 2, 1][(n.n - 1) % 4] }} onClick={() => setNode(n.id)}>
-                        {cur && <span className="road-here">Siz shu yerdasiz</span>}
                         <span className="road-dot">{n.type === 'test' ? '★' : n.n}{n.done_at && <b className="road-check">✓</b>}</span>
-                        <span className="road-label">{n.type === 'test' ? `Sinov: ${r.stage.title}` : n.title}</span>
+                        <span className="road-text">
+                          <span className="road-label">{n.type === 'test' ? `Sinov: ${r.stage.title}` : n.title}</span>
+                          {cur && <span className="road-here">Siz shu yerdasiz</span>}
+                        </span>
                       </button>
                     );
                   })}
                 </div>
               </div>
-            ))}
+              );
+            })}
             <div className={`road-finish ${road.rows.length % 2 === 0 ? 'left' : ''}`}><span className="road-flag">⚑</span><b>{space.settings?.path_title || 'Marra'}</b></div>
           </div>
         )}
