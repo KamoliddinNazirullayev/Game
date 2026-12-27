@@ -945,5 +945,22 @@ test('DB', { skip }, async (t) => {
     assert.equal((await call(`clients/${c.id}`, { headers: h })).body.client.pay_status, 'paid_ahead');
   });
 
+  await t.test('master-class: epizod, roadmap va savollar epizodga bog\'langan', async () => {
+    const h = cookie();
+    const mc = (await call('spaces', { headers: h })).body.spaces.find((s) => s.key === 'masterclass');
+    const ep = (await call('items', { method: 'POST', headers: h, body: { space_id: mc.id, kind: 'episode', title: 'Mehmon' } })).body.item;
+    assert.equal(ep.stage, 'candidate');
+    assert.equal((await call(`items/${ep.id}`, { method: 'PATCH', headers: h, body: { stage: 'nimadir' } })).statusCode, 400);
+    assert.equal((await call(`items/${ep.id}`, { method: 'PATCH', headers: h, body: { stage: 'shot' } })).body.item.stage, 'shot');
+    await call('items', { method: 'POST', headers: h, body: { space_id: mc.id, kind: 'roadmap', title: '1-qadam', parent_id: ep.id } });
+    await call('items', { method: 'POST', headers: h, body: { space_id: mc.id, kind: 'question', title: 'Savol', parent_id: ep.id } });
+    const r = (await call('items', { headers: h, query: { space_id: String(mc.id), kind: 'roadmap', parent_id: String(ep.id) } })).body.items;
+    assert.deepEqual(r.map((x) => x.title), ['1-qadam']);
+    const steps = (await call('items', { headers: h, query: { space_id: String(mc.id), kind: 'step' } })).body.items;
+    assert.equal(steps.length, 5, "eski bosqichlar saqlanadi");
+    const ov = (await call('overview', { headers: h })).body;
+    assert.equal(ov.projects.find((p) => p.key === 'masterclass').kpi, '1 epizod · 0 chiqdi');
+  });
+
   await closeDb();
 });

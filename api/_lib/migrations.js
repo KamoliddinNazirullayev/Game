@@ -512,6 +512,17 @@ export const MIGRATIONS = [
       'CREATE INDEX IF NOT EXISTS tasks_client ON lifeos.tasks (client_id)',
     ],
   },
+  {
+    version: 12,
+    name: 'episodes',
+    statements: [
+      // Master-Class epizodlari: epizod, mehmon roadmapi qadamlari va savollar (epizodga bog'langan)
+      'ALTER TABLE lifeos.items DROP CONSTRAINT IF EXISTS items_kind_check',
+      "ALTER TABLE lifeos.items ADD CONSTRAINT items_kind_check CHECK (kind IN ('topic','note','content','step','stage','course','tool','date','plan','episode','roadmap','question'))",
+      'ALTER TABLE lifeos.items ADD COLUMN IF NOT EXISTS parent_id INT REFERENCES lifeos.items(id)',
+      'CREATE INDEX IF NOT EXISTS items_parent ON lifeos.items (parent_id)',
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;

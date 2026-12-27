@@ -311,10 +311,11 @@ export function ItemList({ space, kind, title, placeholder, right, render, extra
   const [items, setItems] = useState(null);
   const orderRef = useRef(order);
   orderRef.current = order;
-  const load = useCallback(() => api(`items?space_id=${space.id}&kind=${kind}`).then((d) => setItems(orderRef.current ? [...d.items].sort(orderRef.current) : d.items)).catch(() => setItems([])), [space.id, kind]);
+  const parent = extra.parent_id || '';
+  const load = useCallback(() => api(`items?space_id=${space.id}&kind=${kind}${parent ? `&parent_id=${parent}` : ''}`).then((d) => setItems(orderRef.current ? [...d.items].sort(orderRef.current) : d.items)).catch(() => setItems([])), [space.id, kind, parent]);
   useEffect(() => { load(); }, [load]);
   async function add(title) {
-    await api('items', { method: 'POST', body: { space_id: space.id, kind, title, ...extra } });
+    await api('items', { method: 'POST', body: { space_id: space.id, kind, title, position: (items?.length || 0) + 1, ...extra } });
     load();
     onChanged?.();
   }

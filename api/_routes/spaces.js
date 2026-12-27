@@ -110,7 +110,8 @@ export default async function spaces(req, res, [idPart, action]) {
 
 // ---------- Umumiy CRUD: items, clients, leads ----------
 
-const ITEM_KINDS = ['topic', 'note', 'content', 'step', 'stage', 'course', 'tool', 'date', 'plan'];
+const ITEM_KINDS = ['topic', 'note', 'content', 'step', 'stage', 'course', 'tool', 'date', 'plan', 'episode', 'roadmap', 'question'];
+const EPISODE_STAGES = ['candidate', 'agreed', 'prep', 'shot', 'edit', 'published'];
 const CONTENT_STAGES = ['idea', 'script', 'shoot', 'edit', 'published'];
 
 async function spaceId(v) {
@@ -130,6 +131,8 @@ function crud({ table, fields, order, extraSelect = '' }) {
         let where = `x.archived_at IS NULL`;
         if (req.query.space_id) { params.push(int(req.query.space_id, 1, 1e9)); where += ` AND x.space_id = $${params.length}`; }
         if (req.query.kind && table === 'items') { params.push(oneOf(req.query.kind, ITEM_KINDS)); where += ` AND x.kind = $${params.length}`; }
+        if (req.query.parent_id && table === 'items') { params.push(int(req.query.parent_id, 1, 1e9)); where += ` AND x.parent_id = $${params.length}`; }
+        if (req.query.id && table === 'items') { params.push(int(req.query.id, 1, 1e9)); where += ` AND x.id = $${params.length}`; }
         const rows = await query(`SELECT x.*${extraSelect} FROM lifeos.${table} x WHERE ${where} ORDER BY ${order} LIMIT 500`, params);
         return res.status(200).json({ [table]: rows });
       }
@@ -180,8 +183,9 @@ export const items = crud({
   fields: {
     kind: { required: true, read: (v) => oneOf(v, ITEM_KINDS) },
     title: t(300, true), body: t(4000), format: t(40), url: t(500), day: d,
-    stage: { required: true, read: (v, all) => (all.kind === 'content' ? oneOf(v, CONTENT_STAGES, 'idea') : text(v, { max: 40, required: false })) },
+    stage: { required: true, read: (v, all) => (all.kind === 'content' ? oneOf(v, CONTENT_STAGES, 'idea') : all.kind === 'episode' ? oneOf(v, EPISODE_STAGES, 'candidate') : text(v, { max: 40, required: false })) },
     position: i, progress_done: i, progress_total: i,
+    parent_id: { read: (v) => (v === null || v === undefined || v === '' ? null : int(v, 1, 1e9)) },
   },
 });
 

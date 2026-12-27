@@ -72,7 +72,7 @@ export default async function overview(req, res, [part]) {
   const allClients = await clientsWithStatus(day);
   const [contentRows, stepRows] = await Promise.all([
     query("SELECT space_id, COUNT(*) FILTER (WHERE stage = 'published' AND day >= $1)::int AS week FROM lifeos.items WHERE archived_at IS NULL AND kind = 'content' GROUP BY space_id", [addDays(day, -6)]),
-    query("SELECT space_id, COUNT(*)::int AS total, COUNT(done_at)::int AS done FROM lifeos.items WHERE archived_at IS NULL AND kind = 'step' GROUP BY space_id"),
+    query("SELECT space_id, COUNT(*)::int AS total, COUNT(*) FILTER (WHERE stage = 'published')::int AS done FROM lifeos.items WHERE archived_at IS NULL AND kind = 'episode' GROUP BY space_id"),
   ]);
   const idx = (rows) => Object.fromEntries(rows.map((r) => [r.space_id, r]));
   const ct = idx(contentRows), st = idx(stepRows);
@@ -98,7 +98,7 @@ export default async function overview(req, res, [part]) {
       if (plan && week < plan && new Date(day + 'T12:00:00Z').getUTCDay() >= 5) attention.push({ space: s.key, color: s.color, level: 'warn', text: `${s.name}: shu hafta ${plan} tadan ${week} ta chiqdi` });
     } else if (s.kind === 'launch') {
       const r = st[s.id];
-      kpi = r?.total ? (r.done ? `${r.done} / ${r.total} bosqich` : 'hali boshlanmagan') : '';
+      kpi = r?.total ? `${r.total} epizod · ${r.done} chiqdi` : 'hali boshlanmagan';
     } else {
       kpi = `${s.open_tasks} ochiq vazifa`;
     }
