@@ -171,7 +171,7 @@ function AgencyHome({ space }) {
         <div className="hub-col">
           <Panel title="Loyihalar" right={<button className="link-btn" onClick={() => setEdit({})}>+ loyiha</button>}>
             {clients === null ? <p className="muted small">Yuklanmoqda…</p> : clients.length === 0 ? (
-              <p className="muted small empty-line">Loyiha qo'shing: mijoz nomi, xizmat, oylik to'lov va uning valyutasi ($ yoki so'm, naqd yoki naqdsiz). Har oy {deadline}-sanagacha to'lanmasa, kechikkan deb ko'rsatiladi.</p>
+              <p className="muted small empty-line">Loyiha qo'shing: mijoz nomi, xizmat, oylik to'lov va uning valyutasi ($ yoki so'm, naqd yoki karta). Har oy {deadline}-sanagacha to'lanmasa, kechikkan deb ko'rsatiladi.</p>
             ) : (
               <div className="ctable">
                 <div className="crow head"><span>Loyiha</span><span>Oylik</span><span className="r">Ishlar</span><span className="r">{curMonth ? monthShort(curMonth) : ''} to'lovi</span></div>
@@ -378,7 +378,7 @@ function ClientForm({ space, client, onClose, onSaved }) {
             {[['usd', '$ dollar'], ['uzs', "so'm"]].map(([k, l]) => <button type="button" key={k} className={f.currency === k ? 'on' : ''} onClick={() => setF({ ...f, currency: k })}>{l}</button>)}
           </div>
           <div className="seg" role="group" aria-label="Usul">
-            {[['cash', 'Naqd'], ['bank', 'Naqdsiz']].map(([k, l]) => <button type="button" key={k} className={f.method === k ? 'on' : ''} onClick={() => setF({ ...f, method: k })}>{l}</button>)}
+            {[['cash', 'Naqd'], ['bank', 'Karta']].map(([k, l]) => <button type="button" key={k} className={f.method === k ? 'on' : ''} onClick={() => setF({ ...f, method: k })}>{l}</button>)}
           </div>
         </div>
         <div className="field-row">
