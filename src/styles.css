@@ -1301,7 +1301,7 @@ body:has(.wallet) .space-edit { top: -4px; }
 /* Telefon: ustunlar yechiladi, tartib muhimlik bo'yicha */
 @media (max-width: 999px) {
   .wallet-col { display: contents; }
-  .w-planned { order: 1; } .w-projects { order: 2; } .w-cash { order: 3; } .w-limits { order: 4; } .w-tx { order: 5; } .w-debts { order: 6; }
+  .w-planned { order: 1; } .w-expected { order: 2; } .w-projects { order: 3; } .w-cash { order: 4; } .w-limits { order: 5; } .w-tx { order: 6; } .w-debts { order: 7; }
 }
 @media (min-width: 1000px) {
   .wallet-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }
