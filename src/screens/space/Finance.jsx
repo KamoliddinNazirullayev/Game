@@ -42,11 +42,13 @@ export default function Finance({ space }) {
   const [d, setD] = useState(null);
   const [debts, setDebts] = useState([]);
   const [planned, setPlanned] = useState([]);
+  const [projects, setProjects] = useState(null);
   const [sheet, setSheet] = useState(null);
   const load = useCallback(() => {
     api(`money?space_id=${space.id}`).then(setD).catch(() => setD({ entries: [], summary: {} }));
     api(`debts?space_id=${space.id}`).then((r) => setDebts(r.debts)).catch(() => setDebts([]));
     api(`planned?space_id=${space.id}`).then((r) => setPlanned(r.planned)).catch(() => setPlanned([]));
+    api('money/projects').then((r) => setProjects(r.projects)).catch(() => setProjects([]));
   }, [space.id]);
   useEffect(() => { load(); }, [load]);
   const reload = () => { load(); changed(); };
@@ -80,7 +82,12 @@ export default function Finance({ space }) {
     ...cats.filter((c) => !limits[c.category]),
   ];
   const limitLeft = limited.reduce((a, t) => a + Math.max(0, limits[t] - (spentBy[t] || 0)), 0);
-  const plannedSum = planned.reduce((a, p) => a + (Number(p.amount_orig) || 0) * (p.currency === 'usd' ? (u?.rate || 0) : 1), 0);
+  // To'lovlar ko'rinish valyutasida: so'mda dollar to'lov, dollarda so'm to'lov oxirgi kurs bilan
+  const rate = Number(d?.rate) || 0;
+  const plannedIn = (p) => (Number(p.amount_orig) || 0) * (u ? (p.currency === 'usd' ? rate : 1) : p.currency === 'usd' ? 1 : rate ? 1 / rate : 0);
+  const plannedSum = planned.reduce((a, p) => a + plannedIn(p), 0);
+  const noAmount = planned.filter((p) => !p.amount_orig).length;
+  const afterPay = v.balance - plannedSum;
   const hasOpening = space.settings?.opening_uzs != null || space.settings?.opening_balance != null;
   const free = u && hasOpening && limited.length ? v.balance - plannedSum - limitLeft : null;
 
@@ -121,14 +128,31 @@ export default function Finance({ space }) {
           </section>
           <section className="card w-planned">
             <div className="w-top"><h2>To'lanishi kerak</h2><button className="link-btn" onClick={() => setSheet({ t: 'plan' })}>+ to'lov</button></div>
+            {planned.length > 0 && (
+              <>
+                <p className="w-sum lg"><Sum v={plannedSum} uzs={!!u} /></p>
+                <p className="muted small w-under">
+                  {planned.length} ta to'lov{noAmount > 0 && `, ${noAmount} tasida summa yo'q`}
+                  {d && plannedSum > 0 && <> · {afterPay < 0 ? <span className="neg">qoldiqdan {fmt(-afterPay)} yetmaydi</span> : `hammasi to'langach ${fmt(afterPay)} qoladi`}</>}
+                </p>
+                <div className="w-due">
+                  {dueBuckets(planned).map((b) => (
+                    <div key={b.label} className="w-line"><span className={b.late ? 'neg' : ''}>{b.label} <small>{b.list.length} ta</small></span><b className={b.late ? 'neg' : ''}>{fmt(b.list.reduce((a, p) => a + plannedIn(p), 0))}</b></div>
+                  ))}
+                </div>
+              </>
+            )}
             {planned.length ? (
               <ul className="w-tiles">
                 {planned.map((p) => (
                   <li key={p.id}>
-                    <span className="w-ico"><IconMoney name={entryIcon({ kind: 'expense', category: p.category })} /></span>
+                    <div className="w-tile-top">
+                      <span className="w-ico"><IconMoney name={entryIcon({ kind: 'expense', category: p.category })} /></span>
+                      <button className="w-tile-edit" onClick={() => setSheet({ t: 'plan', plan: p })} aria-label={`Tahrirlash: ${p.title}`} title="Tahrirlash">✎</button>
+                    </div>
                     <span className="w-tile-name">{p.title}</span>
                     <b>{p.amount_orig ? amt(p.amount_orig, p.currency) : 'summa yo\u2018q'}</b>
-                    <span className="muted small">{p.due_day ? dayLabel(p.due_day) : 'muddatsiz'}</span>
+                    <DueLabel day={p.due_day} />
                     <button className="w-pay" onClick={() => setSheet({ t: 'expense', plan: p })}>To'landi</button>
                   </li>
                 ))}
@@ -155,6 +179,7 @@ export default function Finance({ space }) {
         </div>
         <div className="wallet-col">
           <CashCards cash={d?.cash} opening={opening ? fmt(opening) : ''} />
+          <ProjectsCard projects={projects} uzs={!!u} month={month} fmt={fmt} short={short} />
           <section className="card w-limits">
             <div className="w-top"><h2>Bu oy pul nimaga ketdi</h2><button className="link-btn" onClick={() => setSheet({ t: 'types' })}>limitlar</button></div>
             <p className="w-sum lg"><Sum v={v.expense} uzs={!!u} /></p>
@@ -185,8 +210,68 @@ export default function Finance({ space }) {
       {sheet?.t === 'opening' && <OpeningForm space={space} onClose={() => { setSheet(null); load(); }} />}
       {sheet?.t === 'debt' && <DebtForm space={space} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
       {sheet?.t === 'debtMove' && <DebtMove space={space} debt={sheet.debt} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
-      {sheet?.t === 'plan' && <PlanForm space={space} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); load(); }} />}
+      {sheet?.t === 'plan' && <PlanForm space={space} plan={sheet.plan} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); load(); }} />}
     </div>
+  );
+}
+
+/** To'lovlar muddat bo'yicha: o'tib ketgan, 7 kun, 30 kun, keyinroq, muddatsiz. Bo'sh guruh ko'rsatilmaydi. */
+function dueBuckets(planned) {
+  const today = localToday();
+  const week = addDaysLocal(today, 7), month = addDaysLocal(today, 30);
+  const out = [
+    { label: "Muddati o'tgan", late: true, list: [] }, { label: '7 kun ichida', list: [] }, { label: '8–30 kun ichida', list: [] },
+    { label: '30 kundan keyin', list: [] }, { label: 'Muddatsiz', list: [] },
+  ];
+  for (const p of planned) {
+    const day = p.due_day && isoDay(p.due_day);
+    out[!day ? 4 : day < today ? 0 : day <= week ? 1 : day <= month ? 2 : 3].list.push(p);
+  }
+  return out.filter((b) => b.list.length);
+}
+
+function DueLabel({ day }) {
+  if (!day) return <span className="muted small">muddatsiz</span>;
+  const late = Math.round((new Date(localToday() + 'T12:00:00Z') - new Date(isoDay(day) + 'T12:00:00Z')) / 86400000);
+  return <span className={`small ${late > 0 ? 'neg' : 'muted'}`}>{late > 1 ? `${shortDate(isoDay(day))} · ${late} kun o'tdi` : dayLabel(day)}</span>;
+}
+
+/** Loyihalar puli: shaxsiy qoldiqqa qo'shilmaydi. Foyda = tushum − xarajat, o'tkazma va dividend kirmaydi. */
+function ProjectsCard({ projects, uzs, month, fmt, short }) {
+  const rows = (projects || []).map((p) => ({ ...p, m: (uzs && p.uzs) || p.usd }));
+  const sum = (pick) => rows.reduce((a, p) => a + pick(p.m), 0);
+  const late = sum((m) => m.late.amount), due = sum((m) => m.due.amount);
+  return (
+    <section className="card w-projects">
+      <div className="w-top"><h2>Loyihalar</h2><span className="muted small">{monthShort(month)}</span></div>
+      {projects === null ? <p className="muted small">Yuklanmoqda…</p> : !rows.length ? <p className="muted small">Loyihalarni yuklab bo'lmadi yoki faol loyiha yo'q.</p> : (
+        <>
+          <p className={`w-sum lg ${sum((m) => m.profit) < 0 ? 'neg' : ''}`}><Sum v={sum((m) => m.profit)} uzs={uzs} /></p>
+          <p className="muted small w-under">bu oy jami foyda, shaxsiy qoldiqqa kirmaydi</p>
+          <div className="w-due">
+            <div className="w-line"><span>Loyihalar hisobida</span><b className={sum((m) => m.balance) < 0 ? 'neg' : ''}>{fmt(sum((m) => m.balance))}</b></div>
+            {due > 0 && <div className="w-line"><span>Mijozlar to'laydi</span><b>{fmt(due)}</b></div>}
+            {late > 0 && <div className="w-line"><span className="neg">Mijozlar kechiktirgan</span><b className="neg">{fmt(late)}</b></div>}
+          </div>
+          <ul className="w-rows">
+            {rows.map(({ m, ...p }) => (
+              <li key={p.id}>
+                <a className="w-row w-project" href={`#/s/${p.key}`}>
+                  <span className="w-ico" style={{ background: p.color }}>{p.icon}</span>
+                  <span className="w-row-main">
+                    <span className="w-project-top"><b>{p.name}</b><span className={`w-row-sum ${m.profit > 0 ? 'pos' : m.profit < 0 ? 'neg' : ''}`}>{fmt(m.profit, { sign: true })}</span></span>
+                    <small>{m.income || m.expense ? `tushum ${short(m.income)} · xarajat ${short(m.expense)}` : "bu oy pul yozuvi yo'q"}</small>
+                    <small>hisobida {short(m.balance)}</small>
+                    {m.due.amount > 0 && <small>kutilmoqda {short(m.due.amount)} · {shortDate(m.due.by)}gacha</small>}
+                    {m.late.amount > 0 && <small className="neg">kechikkan {short(m.late.amount)} · {m.late.n} ta mijoz</small>}
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -459,20 +544,31 @@ function DebtMove({ space, debt, onClose, onSaved }) {
   );
 }
 
-function PlanForm({ space, onClose, onSaved }) {
+function PlanForm({ space, plan, onClose, onSaved }) {
   const types = expTypes(space);
-  const [f, setF] = useState({ title: '', amount_orig: '', currency: 'uzs', due_day: '', category: '' });
+  const [f, setF] = useState({
+    title: plan?.title || '', amount_orig: plan?.amount_orig ? String(Number(plan.amount_orig)) : '', currency: plan?.currency || 'uzs',
+    due_day: plan?.due_day ? isoDay(plan.due_day) : '', category: plan?.category || '',
+  });
   const [error, setError] = useState('');
   async function save(e) {
     e.preventDefault();
     setError('');
     try {
-      await api('planned', { method: 'POST', body: { space_id: space.id, ...f } });
+      if (plan) await api(`planned/${plan.id}`, { method: 'PATCH', body: f });
+      else await api('planned', { method: 'POST', body: { space_id: space.id, ...f } });
+      onSaved();
+    } catch (err) { setError(err.message); }
+  }
+  async function remove() {
+    if (!(await confirmAction(`"${plan.title}" to'lovi ro'yxatdan o'chirilsinmi?`))) return;
+    try {
+      await api(`planned/${plan.id}`, { method: 'DELETE' });
       onSaved();
     } catch (err) { setError(err.message); }
   }
   return (
-    <Sheet title="To'lanishi kerak" onClose={onClose}>
+    <Sheet title={plan ? "To'lovni tahrirlash" : "To'lanishi kerak"} onClose={onClose}>
       <form onSubmit={save}>
         <label className="field"><span>Nima uchun</span><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={160} autoFocus placeholder="Masalan: haydovchilik guvohnomasi" /></label>
         <div className="field-row">
@@ -487,6 +583,7 @@ function PlanForm({ space, onClose, onSaved }) {
         </div>
         {error && <p className="error">{error}</p>}
         <button className="btn wide">Saqlash</button>
+        {plan && <button type="button" className="link-btn small danger" onClick={remove}>To'lovni o'chirish</button>}
       </form>
     </Sheet>
   );

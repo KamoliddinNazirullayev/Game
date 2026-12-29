@@ -1226,6 +1226,19 @@ body:has(.wallet) .fab { box-shadow: var(--shadow-lift); }
 .w-tiles b { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .w-pay { margin-top: auto; border: 0; border-radius: 10px; min-height: 36px; background: var(--w-btn); font-size: 13px !important; font-weight: 500 !important; }
 .w-tiles b { white-space: nowrap; }
+.w-tile-top { display: flex; justify-content: space-between; align-items: flex-start; }
+.w-tile-edit { width: 36px; height: 36px; margin: -6px -8px 0 0; border: 0; border-radius: 10px; background: none; color: var(--muted) !important; }
+.w-tile-edit:hover { background: var(--w-btn); }
+.w-due { margin: 14px 0 12px; }
+.w-due:last-child { margin-bottom: 0; }
+.w-due .w-line small { display: inline; margin-left: 2px; }
+.w-due .w-line:last-child { padding-bottom: 10px; }
+.w-row.w-project { align-items: flex-start; color: inherit; text-decoration: none; }
+.w-project .w-ico { border: 0; color: #fff; font-weight: 700; }
+.w-project-top { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 10px; }
+.w-project .w-row-main small { white-space: normal; line-height: 1.45; }
+.w-project .w-row-main small.neg { color: var(--danger); }
+.w-projects .w-rows li { border-top: 1px solid var(--line); }
 .w-tiles .small { margin-bottom: 10px; }
 
 .w-cash { background: linear-gradient(170deg, color-mix(in srgb, var(--w-tile) 85%, var(--w-btn)), var(--w-tile)) !important; }
@@ -1288,7 +1301,7 @@ body:has(.wallet) .space-edit { top: -4px; }
 /* Telefon: ustunlar yechiladi, tartib muhimlik bo'yicha */
 @media (max-width: 999px) {
   .wallet-col { display: contents; }
-  .w-cash { order: 1; } .w-limits { order: 2; } .w-tx { order: 3; } .w-planned { order: 4; } .w-debts { order: 5; }
+  .w-planned { order: 1; } .w-projects { order: 2; } .w-cash { order: 3; } .w-limits { order: 4; } .w-tx { order: 5; } .w-debts { order: 6; }
 }
 @media (min-width: 1000px) {
   .wallet-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }

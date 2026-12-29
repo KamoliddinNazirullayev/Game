@@ -1053,6 +1053,34 @@ test('DB', { skip }, async (t) => {
     assert.ok((await call('spaces', { headers: h })).body.rate > 0);
   });
 
+  await t.test("finance: loyihalar puli bir joyda, o'tkazma va dividend foydaga kirmaydi, kutilayotgan to'lov valyutasi bilan", async () => {
+    const h = cookie();
+    const get = async () => (await call('money/projects', { headers: h })).body;
+    const spaces = (await call('spaces', { headers: h })).body.spaces;
+    const fin = spaces.find((s) => s.kind === 'finance');
+    const ad = spaces.find((s) => s.key === 'adpulce');
+    const before = await get();
+    assert.ok(before.projects.length >= 4);
+    assert.ok(before.projects.every((p) => ['agency', 'product', 'launch'].includes(p.kind)));
+    const one = (r) => r.projects.find((p) => p.id === ad.id);
+    const post = async (path, body) => { const r = await call(path, { method: 'POST', headers: h, body }); assert.equal(r.statusCode, 201); return r.body; };
+    await post('money', { space_id: ad.id, kind: 'income', amount: 5000000, currency: 'uzs', rate: 12500 });
+    await post('money', { space_id: ad.id, kind: 'expense', amount: 1000000, currency: 'uzs', rate: 12500, category: 'Reklama' });
+    await post('money', { space_id: ad.id, kind: 'expense', amount: 500000, currency: 'uzs', rate: 12500, category: 'Dividend' });
+    await post('money/transfer', { from_space_id: ad.id, to_space_id: fin.id, amount: 2000000, currency: 'uzs', rate: 12500 });
+    await post('clients', { space_id: ad.id, name: 'Kutilgan', monthly_fee: 3000000, currency: 'uzs' });
+    const a = one(before), b = one(await get());
+    assert.equal(Math.round(b.uzs.profit - a.uzs.profit), 4000000);
+    assert.equal(Math.round(b.uzs.balance - a.uzs.balance), 1500000);
+    const wait = (p) => p.uzs.late.amount + p.uzs.due.amount;
+    assert.equal(Math.round(wait(b) - wait(a)), 3000000);
+    assert.equal(b.uzs.late.n + b.uzs.due.n - a.uzs.late.n - a.uzs.due.n, 1);
+    // Agentlik sahifasidagi foyda bilan bir xil
+    const page = (await call('money', { headers: h, query: { space_id: String(ad.id) } })).body;
+    assert.ok(Math.abs(page.summary.profit - b.usd.profit) < 0.01);
+    assert.ok(Math.abs(page.balance - b.usd.balance) < 0.01);
+  });
+
   await t.test("namoz: boshlang'ich qazo, o'qilmagan qo'shiladi, qazo ayiriladi, belgilanmagan kun qarz emas", async () => {
     const h = cookie();
     const sp = (await call('spaces', { headers: h })).body.spaces.find((s) => s.kind === 'prayer');
