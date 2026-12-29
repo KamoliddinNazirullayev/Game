@@ -89,6 +89,8 @@ export default function Finance({ space }) {
   const plannedIn = (p) => (Number(p.amount_orig) || 0) * (u ? (p.currency === 'usd' ? rate : 1) : p.currency === 'usd' ? 1 : rate ? 1 / rate : 0);
   const plannedSum = planned.reduce((a, p) => a + plannedIn(p), 0);
   const expectedSum = expected.reduce((a, p) => a + plannedIn(p), 0);
+  const forecast = v.balance - plannedSum + expectedSum;
+  const jump = (sel) => document.querySelector(sel)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const afterPay = v.balance - plannedSum;
   const hasOpening = space.settings?.opening_uzs != null || space.settings?.opening_balance != null;
   const free = u && hasOpening && limited.length ? v.balance - plannedSum - limitLeft : null;
@@ -100,45 +102,46 @@ export default function Finance({ space }) {
   return (
     <div className="wallet">
       <header className="wallet-head"><h1>{space.name}</h1><span className="muted small">shaxsiy hamyon</span></header>
+      <section className="card w-key">
+        <div className="w-kpis">
+          <div className="w-kpi bal">
+            <p className="w-kpi-name">Hozirgi balans<button className="w-dots" onClick={() => setSheet({ t: 'opening' })} aria-label="Qoldiq va valyuta sozlamasi" title="Qoldiq va valyuta">⋮</button></p>
+            <p className={`w-sum ${d && v.balance < 0 ? 'neg' : ''}`}>{d ? <Sum v={v.balance} uzs={!!u} /> : '—'}</p>
+            <p className="muted small">{monthShort(month)} natijasi {short(inc - out, { sign: true })}</p>
+          </div>
+          <button className="w-kpi" onClick={() => jump('.w-planned')}>
+            <p className="w-kpi-name">Kutilayotgan chiqim</p>
+            <p className="w-sum"><Sum v={plannedSum} uzs={!!u} /></p>
+            <DueHint list={planned} valueOf={plannedIn} fmt={fmt} none="to'lov yo'q" />
+          </button>
+          <button className="w-kpi" onClick={() => jump('.w-expected')}>
+            <p className="w-kpi-name">Kutilayotgan kirim</p>
+            <p className={`w-sum ${expectedSum > 0 ? 'pos' : ''}`}><Sum v={expectedSum} uzs={!!u} /></p>
+            <DueHint list={expected} valueOf={plannedIn} fmt={fmt} none="hali yozilmagan" />
+          </button>
+          <div className="w-kpi">
+            <p className="w-kpi-name">Prognoz</p>
+            <p className={`w-sum ${d && forecast < 0 ? 'neg' : ''}`}>{d ? <Sum v={forecast} uzs={!!u} /> : '—'}</p>
+            <p className="muted small">balans − chiqim + kirim</p>
+          </div>
+        </div>
+        <div className="w-actions">
+          {[['in', 'Kirim', { t: 'income' }], ['out', 'Loyihaga', { t: 'transfer', dir: 'out' }], ['swap', 'Loyihadan', { t: 'transfer', dir: 'in' }], ['debt', 'Qarz', { t: 'debt' }]].map(([icon, label, to]) => (
+            <button key={label} onClick={() => setSheet(to)}><span><IconMoney name={icon} /></span>{label}</button>
+          ))}
+          <button className="go" onClick={() => setSheet({ t: 'expense' })}><span><IconMoney name="minus" /></span>Xarajat</button>
+        </div>
+      </section>
       <div className="wallet-grid">
         <div className="wallet-col">
-          <section className="card w-balance">
-            <div className="w-top"><h2>Qoldiq</h2><button className="w-dots" onClick={() => setSheet({ t: 'opening' })} aria-label="Qoldiq va valyuta sozlamasi" title="Qoldiq va valyuta">⋮</button></div>
-            <p className={`w-sum xl ${d && v.balance < 0 ? 'neg' : ''}`}>{d ? <Sum v={v.balance} uzs={!!u} /> : '—'}</p>
-            <div className="w-actions">
-              {[['in', 'Kirim', { t: 'income' }], ['out', 'Loyihaga', { t: 'transfer', dir: 'out' }], ['swap', 'Loyihadan', { t: 'transfer', dir: 'in' }], ['debt', 'Qarz', { t: 'debt' }]].map(([icon, label, to]) => (
-                <button key={label} onClick={() => setSheet(to)}><span><IconMoney name={icon} /></span>{label}</button>
-              ))}
-              <button className="go" onClick={() => setSheet({ t: 'expense' })}><span><IconMoney name="minus" /></span>Xarajat</button>
-            </div>
-          </section>
-          <section className="card w-flow">
-            <div className="w-top"><h2>Kirim va xarajat</h2><span className="muted small">{monthShort(month)}</span></div>
-            <div className="w-flowbar" aria-hidden="true">
-              {inc > 0 && <i className="in" style={{ flexGrow: inc / flow }} />}
-              {v.expense > 0 && <i className="out" style={{ flexGrow: v.expense / flow }} />}
-            </div>
-            <div className="w-pair">
-              <div><b className="pos">{short(inc, { sign: true })}</b><span>Kirim</span></div>
-              <div><b>{short(-v.expense)}</b><span>Xarajat</span></div>
-            </div>
-            {v.transfer_in > 0 && <div className="w-line"><span>Kirimning loyihalardan kelgani</span><b>{fmt(v.transfer_in)}</b></div>}
-            {v.transfer_out > 0 && <div className="w-line"><span>Loyihalarga o'tkazilgan</span><b>{fmt(v.transfer_out)}</b></div>}
-            {free !== null
-              ? <div className="w-line"><span>Erkin pul<small>qoldiq − to'lovlar − limit qoldig'i</small></span><b className={free < 0 ? 'neg' : ''}>{fmt(free)}</b></div>
-              : <div className="w-line"><span>Oy natijasi</span><b className={inc - out < 0 ? 'neg' : ''}>{fmt(inc - out, { sign: true })}</b></div>}
-          </section>
-          <PlannedCard cls="w-planned" title="To'lanishi kerak" add="+ to'lov" done="To'landi" unit="to'lov" kind="expense"
+          <PlannedCard cls="w-planned" title="Kutilayotgan chiqim" add="+ to'lov" done="To'landi" unit="to'lov" kind="expense"
             empty="Kelgusi to'lovlarni shu yerga yozing: to'langanda bir bosishda xarajatga o'tadi."
-            list={planned} sum={plannedSum} valueOf={plannedIn} fmt={fmt} uzs={!!u}
+            list={planned} valueOf={plannedIn} fmt={fmt}
             after={d && plannedSum > 0 && (afterPay < 0 ? <span className="neg">qoldiqdan {fmt(-afterPay)} yetmaydi</span> : `hammasi to'langach ${fmt(afterPay)} qoladi`)}
             onEdit={(plan) => setSheet({ t: 'plan', dir: 'out', plan })} onDone={(plan) => setSheet({ t: 'expense', plan })} />
-          <PlannedCard cls="w-expected" title="Kutilayotgan pul" add="+ kutilayotgan" done="Keldi" unit="kirim" kind="income"
+          <PlannedCard cls="w-expected" title="Kutilayotgan kirim" add="+ kirim" done="Keldi" unit="kirim" kind="income"
             empty="Sizga kelishi kerak bo'lgan pulni yozing: kimdan, qancha, qachon. Kelganda bir bosishda kirimga o'tadi."
-            list={expected} sum={expectedSum} valueOf={plannedIn} fmt={fmt} uzs={!!u}
-            after={d && expectedSum > 0 && (afterPay + expectedSum < 0
-              ? <span className="neg">kelsa ham to'lovlarga {fmt(-(afterPay + expectedSum))} yetmaydi</span>
-              : `${plannedSum > 0 ? "kelib, to'lovlar to'langach" : 'hammasi kelgach'} qoldiq ${fmt(afterPay + expectedSum)}`)}
+            list={expected} valueOf={plannedIn} fmt={fmt}
             onEdit={(plan) => setSheet({ t: 'plan', dir: 'in', plan })} onDone={(plan) => setSheet({ t: 'receive', plan })} />
           <section className="card w-debts">
             <div className="w-top"><h2>Qarzlar</h2><button className="link-btn" onClick={() => setSheet({ t: 'debt' })}>+ qarz</button></div>
@@ -160,7 +163,22 @@ export default function Finance({ space }) {
         </div>
         <div className="wallet-col">
           <CashCards cash={d?.cash} opening={opening ? fmt(opening) : ''} />
-          <ProjectsCard projects={projects} uzs={!!u} month={month} fmt={fmt} short={short} />
+          <section className="card w-flow">
+            <div className="w-top"><h2>Kirim va xarajat</h2><span className="muted small">{monthShort(month)}</span></div>
+            <div className="w-flowbar" aria-hidden="true">
+              {inc > 0 && <i className="in" style={{ flexGrow: inc / flow }} />}
+              {v.expense > 0 && <i className="out" style={{ flexGrow: v.expense / flow }} />}
+            </div>
+            <div className="w-pair">
+              <div><b className="pos">{short(inc, { sign: true })}</b><span>Kirim</span></div>
+              <div><b>{short(-v.expense)}</b><span>Xarajat</span></div>
+            </div>
+            {v.transfer_in > 0 && <div className="w-line"><span>Kirimning loyihalardan kelgani</span><b>{fmt(v.transfer_in)}</b></div>}
+            {v.transfer_out > 0 && <div className="w-line"><span>Loyihalarga o'tkazilgan</span><b>{fmt(v.transfer_out)}</b></div>}
+            {free !== null
+              ? <div className="w-line"><span>Erkin pul<small>qoldiq − to'lovlar − limit qoldig'i</small></span><b className={free < 0 ? 'neg' : ''}>{fmt(free)}</b></div>
+              : <div className="w-line"><span>Oy natijasi</span><b className={inc - out < 0 ? 'neg' : ''}>{fmt(inc - out, { sign: true })}</b></div>}
+          </section>
           <section className="card w-limits">
             <div className="w-top"><h2>Bu oy pul nimaga ketdi</h2><button className="link-btn" onClick={() => setSheet({ t: 'types' })}>limitlar</button></div>
             <p className="w-sum lg"><Sum v={v.expense} uzs={!!u} /></p>
@@ -182,7 +200,10 @@ export default function Finance({ space }) {
             {!u && Object.keys(expLimits(space)).length > 0 && <p className="muted small">Limitlar so'mda: ko'rish uchun qoldiq sozlamasida so'mni tanlang.</p>}
           </section>
         </div>
-        <Transactions entries={d?.entries} onEdit={(entry) => setSheet({ t: 'entry', entry })} />
+        <div className="wallet-col last">
+          <ProjectsCard projects={projects} uzs={!!u} month={month} fmt={fmt} short={short} />
+          <Transactions entries={d?.entries} onEdit={(entry) => setSheet({ t: 'entry', entry })} />
+        </div>
       </div>
       {sheet?.t === 'types' && <TypesForm space={space} onClose={() => setSheet(null)} />}
       {sheet?.t === 'expense' && <QuickExpense space={space} rate={d?.rate} plan={sheet.plan} types={types} limits={limits} spentBy={spentBy} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
@@ -199,15 +220,14 @@ export default function Finance({ space }) {
 }
 
 /** Rejadagi pul: to'lanishi kerak yoki kutilayotgan. Jami, muddat guruhlari va har biri bo'yicha bir bosishli amal. */
-function PlannedCard({ cls, title, add, done, unit, kind, empty, list, sum, valueOf, after, fmt, uzs, onEdit, onDone }) {
+function PlannedCard({ cls, title, add, done, unit, kind, empty, list, valueOf, after, fmt, onEdit, onDone }) {
   const noAmount = list.filter((p) => !p.amount_orig).length;
   return (
     <section className={`card ${cls}`}>
       <div className="w-top"><h2>{title}</h2><button className="link-btn" onClick={() => onEdit(null)}>{add}</button></div>
       {!list.length ? <p className="muted small">{empty}</p> : (
         <>
-          <p className="w-sum lg"><Sum v={sum} uzs={uzs} /></p>
-          <p className="muted small w-under">{list.length} ta {unit}{noAmount > 0 && `, ${noAmount} tasida summa yo'q`}{after && <> · {after}</>}</p>
+          <p className="muted small">{list.length} ta {unit}{noAmount > 0 && `, ${noAmount} tasida summa yo'q`}{after && <> · {after}</>}</p>
           <div className="w-due">
             {dueBuckets(list).map((b) => (
               <div key={b.label} className="w-line"><span className={b.late ? 'neg' : ''}>{b.label} <small>{b.list.length} ta</small></span><b className={b.late ? 'neg' : ''}>{fmt(b.list.reduce((a, p) => a + valueOf(p), 0))}</b></div>
@@ -231,6 +251,15 @@ function PlannedCard({ cls, title, add, done, unit, kind, empty, list, sum, valu
       )}
     </section>
   );
+}
+
+/** Asosiy raqam ostidagi izoh: muddati o'tgani bo'lsa o'sha, bo'lmasa eng yaqin sana. */
+function DueHint({ list, valueOf, fmt, none }) {
+  const today = localToday();
+  const late = list.filter((p) => p.due_day && isoDay(p.due_day) < today);
+  if (late.length) return <p className="small neg">{fmt(late.reduce((a, p) => a + valueOf(p), 0))} muddati o'tgan</p>;
+  const next = list.map((p) => p.due_day && isoDay(p.due_day)).filter(Boolean).sort()[0];
+  return <p className="muted small">{next ? `eng yaqini: ${dayLabel(next).toLowerCase()}` : list.length ? 'sana belgilanmagan' : none}</p>;
 }
 
 /** To'lovlar muddat bo'yicha: o'tib ketgan, 7 kun, 30 kun, keyinroq, muddatsiz. Bo'sh guruh ko'rsatilmaydi. */
@@ -319,7 +348,7 @@ const accountName = (c) => `${c.method === 'cash' ? 'Naqd' : 'Karta'} ${c.curren
 /** Kassa karta ko'rinishida: tanlangan hisob oldinda, qolganlari pastda ro'yxatda. */
 function CashCards({ cash, opening }) {
   const [i, setI] = useState(0);
-  if (!cash?.length) return <section className="card w-cash"><div className="w-top"><h2>Kassa</h2></div><p className="muted small">Hali pul yozuvi yo'q.</p></section>;
+  if (!cash?.length) return <section className="card w-cash"><div className="w-top"><h2>Hisoblar</h2></div><p className="muted small">Hali pul yozuvi yo'q.</p></section>;
   const at = Math.min(i, cash.length - 1);
   const c = cash[at];
   const go = (k) => { setI((at + k + cash.length) % cash.length); haptic(); };
@@ -683,7 +712,7 @@ function PlanForm({ space, dir, plan, onClose, onSaved }) {
     } catch (err) { setError(err.message); }
   }
   return (
-    <Sheet title={income ? (plan ? 'Kutilayotgan pulni tahrirlash' : 'Kutilayotgan pul') : plan ? "To'lovni tahrirlash" : "To'lanishi kerak"} onClose={onClose}>
+    <Sheet title={income ? (plan ? 'Kutilayotgan kirimni tahrirlash' : 'Kutilayotgan kirim') : plan ? "To'lovni tahrirlash" : 'Kutilayotgan chiqim'} onClose={onClose}>
       <form onSubmit={save}>
         <label className="field"><span>{income ? 'Kimdan, nima uchun' : 'Nima uchun'}</span><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={160} autoFocus placeholder={income ? 'Masalan: dekabr maoshi' : 'Masalan: haydovchilik guvohnomasi'} /></label>
         <div className="field-row">

@@ -1195,6 +1195,18 @@ body:has(.wallet) .fab { box-shadow: var(--shadow-lift); }
 .w-sum small:first-child { margin-right: 5px; vertical-align: .55em; }
 .w-under { margin-top: 4px !important; }
 
+/* Tepadagi asosiy raqamlar */
+.wallet .w-key { margin-bottom: 14px; }
+.w-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 14px; }
+.w-kpi { display: flex; flex-direction: column; justify-content: flex-start; padding: 0; border: 0; background: none; text-align: left; min-width: 0; }
+.w-kpi-name { display: flex; align-items: center; justify-content: space-between; min-height: 24px; font-size: 13px; color: var(--muted); }
+.w-kpi-name .w-dots { height: 24px; margin: 0; }
+.w-kpi .w-sum { font-size: 18px; margin: 3px 0 5px; }
+.w-kpi.bal { grid-column: 1 / -1; }
+.w-kpi.bal .w-kpi-name { font-size: 14.5px; font-weight: 600; color: var(--text); }
+.w-kpi.bal .w-sum { font-size: clamp(32px, 9.5vw, 38px); }
+.w-kpi:last-child { grid-column: 1 / -1; padding-top: 14px; border-top: 1px solid var(--line); }
+.w-planned, .w-expected { scroll-margin-top: 70px; }
 .w-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.7fr); gap: 8px; margin-top: 20px; }
 .w-actions button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0; border: 0; background: none; font-size: 12px; font-weight: 500; min-width: 0; }
 .w-actions span { display: grid; place-items: center; width: 100%; height: 50px; border-radius: 15px; background: var(--w-btn); transition: transform .3s var(--spring), filter .15s; }
@@ -1301,14 +1313,26 @@ body:has(.wallet) .space-edit { top: -4px; }
 /* Telefon: ustunlar yechiladi, tartib muhimlik bo'yicha */
 @media (max-width: 999px) {
   .wallet-col { display: contents; }
-  .w-planned { order: 1; } .w-expected { order: 2; } .w-projects { order: 3; } .w-cash { order: 4; } .w-limits { order: 5; } .w-tx { order: 6; } .w-debts { order: 7; }
+  .w-planned { order: 1; } .w-expected { order: 2; } .w-projects { order: 3; } .w-flow { order: 4; } .w-cash { order: 5; } .w-limits { order: 6; } .w-tx { order: 7; } .w-debts { order: 8; }
 }
 @media (min-width: 1000px) {
   .wallet-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }
-  .w-tx { grid-column: 1 / -1; }
+  .wallet-col.last { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
+  .w-kpis { gap: 20px; }
+  .w-kpi.bal, .w-kpi:last-child { grid-column: auto; padding-top: 0; border-top: 0; }
+  .w-kpi .w-sum, .w-kpi.bal .w-sum { font-size: 27px; }
+  .w-kpi.bal .w-kpi-name { font-size: 13px; }
+  .w-actions button { flex-direction: row; justify-content: center; height: 46px; border-radius: 15px; background: var(--w-btn); font-size: 13.5px; }
+  .w-actions button:hover { filter: brightness(1.12); }
+  .w-actions span { width: auto; height: auto; background: none !important; }
+  .w-actions .go { background: var(--text); color: var(--bg); }
 }
 @media (min-width: 1360px) {
   .wallet-grid { grid-template-columns: minmax(0, 1.28fr) minmax(0, .95fr) minmax(0, 1.12fr); }
-  .w-tx { grid-column: auto; }
+  .wallet-col.last { grid-column: auto; display: flex; align-items: stretch; }
+  .w-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; }
+  .w-kpi { padding: 0 18px !important; border-left: 1px solid var(--line); }
+  .w-kpi:first-child { padding-left: 0 !important; border-left: 0; }
+  .w-kpi:last-child { border-top: 0; border-left: 1px solid var(--line); }
   .w-plastic { aspect-ratio: .92; }
 }
