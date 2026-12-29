@@ -25,12 +25,12 @@ function splitPaid(entries, row, financeId) {
     : e.kind === 'expense' && e.category === 'Dividend' && (e.note || '').trim() === row.name)).reduce((a, e) => a + Number(e.amount), 0);
 }
 
+// Summa oxirgi kurs bilan hisoblanadi, shuning uchun aynan shu kurs yuboriladi (aks holda ulushdan mayda qoldiq qoladi)
 function PayShare({ space, finance, row, left, month, onClose, onSaved }) {
-  const [rate, setRate] = useState('');
   const [f, setF] = useState({ amount: '', currency: 'uzs', method: 'bank', rate: '' });
   useEffect(() => {
     api('money?month=' + month).then((d) => {
-      if (d.rate) { setRate(String(d.rate)); setF((x) => ({ ...x, rate: x.rate || String(d.rate), amount: x.amount || (left > 0 ? String(Math.round(left * d.rate)) : '') })); }
+      if (d.rate) { setF((x) => ({ ...x, rate: x.rate || String(d.rate), amount: x.amount || (left > 0 ? String(Math.round(left * d.rate)) : '') })); }
       else setF((x) => ({ ...x, currency: 'usd', amount: x.amount || (left > 0 ? String(Math.round(left)) : '') }));
     }).catch(() => {});
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -50,7 +50,7 @@ function PayShare({ space, finance, row, left, month, onClose, onSaved }) {
   return (
     <Sheet title={`${row.name} ulushini to'lash`} onClose={onClose}>
       <form onSubmit={save}>
-        <AmountFields f={f} setF={setF} rate={rate} />
+        <AmountFields f={f} setF={setF} />
         <p className="muted small">{row.me ? `Agentlikdan chiqib, ${finance?.name || 'Finance'}'ga kirim bo'lib tushadi.` : "Agentlikda dividend bo'lib yoziladi."} Agentlik foydasi o'zgarmaydi.</p>
         {error && <p className="error">{error}</p>}
         <button className="btn wide" disabled={row.me && !finance}>To'lash</button>

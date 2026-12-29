@@ -183,8 +183,8 @@ export default function Finance({ space }) {
       {sheet?.t === 'income' && <MoneyForm space={space} kind="income" onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
       {sheet?.t === 'transfer' && <TransferForm finance={space} projects={others} dir={sheet.dir} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
       {sheet?.t === 'opening' && <OpeningForm space={space} onClose={() => { setSheet(null); load(); }} />}
-      {sheet?.t === 'debt' && <DebtForm space={space} rate={d?.rate} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
-      {sheet?.t === 'debtMove' && <DebtMove space={space} debt={sheet.debt} rate={d?.rate} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
+      {sheet?.t === 'debt' && <DebtForm space={space} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
+      {sheet?.t === 'debtMove' && <DebtMove space={space} debt={sheet.debt} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
       {sheet?.t === 'plan' && <PlanForm space={space} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); load(); }} />}
     </div>
   );
@@ -296,7 +296,7 @@ function QuickExpense({ space, rate, plan, types, limits, spentBy, onClose, onSa
   const last = lastPick();
   const [f, setF] = useState({
     amount: plan?.amount_orig ? String(Number(plan.amount_orig)) : '', category: plan?.category || '', note: plan?.title || '', day: localToday(),
-    currency: plan?.currency || last.currency || 'uzs', method: last.method || 'cash', rate: rate ? String(rate) : '',
+    currency: plan?.currency || last.currency || 'uzs', method: last.method || 'cash',
   });
   const [more, setMore] = useState(false);
   const [error, setError] = useState('');
@@ -304,14 +304,13 @@ function QuickExpense({ space, rate, plan, types, limits, spentBy, onClose, onSa
     e.preventDefault();
     setError('');
     try {
-      await api('money', { method: 'POST', body: { space_id: space.id, kind: 'expense', amount: f.amount, currency: f.currency, method: f.method, rate: f.currency === 'uzs' ? f.rate : undefined, category: f.category || 'Boshqa', note: f.note, day: f.day } });
+      await api('money', { method: 'POST', body: { space_id: space.id, kind: 'expense', amount: f.amount, currency: f.currency, method: f.method, category: f.category || 'Boshqa', note: f.note, day: f.day } });
       if (plan) await api(`planned/${plan.id}`, { method: 'PATCH', body: { done: true } });
       localStorage.setItem(LAST_KEY, JSON.stringify({ currency: f.currency, method: f.method }));
       haptic();
       onSaved();
     } catch (err) { setError(err.message); }
   }
-  const needRate = f.currency === 'uzs' && !rate;
   return (
     <Sheet title={plan ? `To'landi: ${plan.title}` : 'Xarajat'} onClose={onClose}>
       <form onSubmit={save}>
@@ -320,7 +319,7 @@ function QuickExpense({ space, rate, plan, types, limits, spentBy, onClose, onSa
           {types.map((c) => <button type="button" key={c} className={`chip ${f.category === c ? 'on' : ''}`} onClick={() => setF({ ...f, category: f.category === c ? '' : c })}>{c}</button>)}
         </div>
         {limits[f.category] && (() => {
-          const now = Number(f.amount) > 0 ? Number(f.amount) * (f.currency === 'usd' ? Number(f.rate || rate || 0) : 1) : 0;
+          const now = Number(f.amount) > 0 ? Number(f.amount) * (f.currency === 'usd' ? Number(rate || 0) : 1) : 0;
           const leftNow = limits[f.category] - (spentBy[f.category] || 0);
           const after = leftNow - now;
           return (
@@ -338,7 +337,6 @@ function QuickExpense({ space, rate, plan, types, limits, spentBy, onClose, onSa
           </div>
           {!more && <button type="button" className="link-btn small" onClick={() => setMore(true)}>izoh, sana ▾</button>}
         </div>
-        {(needRate || (more && f.currency === 'uzs')) && <label className="field"><span>Kurs: 1 $ = … so'm</span><input inputMode="decimal" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value.replace(/\s/g, '') })} required /></label>}
         {more && (
           <div className="field-row">
             <label className="field"><span>Izoh</span><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={300} /></label>
@@ -385,17 +383,20 @@ function TypesForm({ space, onClose }) {
   );
 }
 
-function DebtForm({ space, rate, onClose, onSaved }) {
+function DebtForm({ space, onClose, onSaved }) {
   const last = lastPick();
-  const [f, setF] = useState({ person: '', direction: 'owe', amount: '', currency: 'uzs', method: last.method || 'cash', rate: rate ? String(rate) : '', moveCash: true, note: '' });
+  const [f, setF] = useState({ person: '', direction: 'owe', amount: '', currency: 'uzs', method: last.method || 'cash', moveCash: true, note: '' });
+  const [made, setMade] = useState(null);
   const [error, setError] = useState('');
   async function save(e) {
     e.preventDefault();
     setError('');
     try {
-      const { item } = await api('debts', { method: 'POST', body: { space_id: space.id, person: f.person, direction: f.direction, currency: f.currency, start_orig: f.moveCash ? 0 : f.amount, note: f.note } });
+      // Pul yozuvi saqlanmay qolsa, qayta bosishda qarz ikkinchi marta yaratilmaydi
+      const item = made || (await api('debts', { method: 'POST', body: { space_id: space.id, person: f.person, direction: f.direction, currency: f.currency, start_orig: f.moveCash ? 0 : f.amount, note: f.note } })).item;
+      setMade(item);
       if (f.moveCash) {
-        await api('money', { method: 'POST', body: { space_id: space.id, kind: f.direction === 'owe' ? 'debt_in' : 'debt_out', debt_id: item.id, amount: f.amount, method: f.method, rate: f.currency === 'uzs' ? f.rate : undefined, note: f.person } });
+        await api('money', { method: 'POST', body: { space_id: space.id, kind: f.direction === 'owe' ? 'debt_in' : 'debt_out', debt_id: item.id, amount: f.amount, method: f.method, note: f.person } });
       }
       onSaved();
     } catch (err) { setError(err.message); }
@@ -407,7 +408,7 @@ function DebtForm({ space, rate, onClose, onSaved }) {
           {[['owe', 'Men qarz oldim'], ['lent', 'Men qarz berdim']].map(([k, l]) => <button type="button" key={k} className={f.direction === k ? 'on' : ''} onClick={() => setF({ ...f, direction: k })}>{l}</button>)}
         </div>
         <label className="field"><span>{f.direction === 'owe' ? 'Kimdan (bank, odam)' : 'Kimga'}</span><input value={f.person} onChange={(e) => setF({ ...f, person: e.target.value })} required maxLength={120} autoFocus /></label>
-        <AmountFields f={f} setF={setF} rate={rate} label="Qarz summasi" />
+        <AmountFields f={f} setF={setF} label="Qarz summasi" />
         <label className="check-line"><input type="checkbox" checked={f.moveCash} onChange={(e) => setF({ ...f, moveCash: e.target.checked })} /> Pul hozir {f.direction === 'owe' ? 'kassaga kirdi' : 'kassadan chiqdi'}</label>
         <p className="muted small">{f.moveCash ? "Kassa o'zgaradi, lekin kirim yoki xarajat hisoblanmaydi." : "Eski qarz: kassaga tegmaydi, faqat qoldig'i yoziladi."}</p>
         {error && <p className="error">{error}</p>}
@@ -417,18 +418,18 @@ function DebtForm({ space, rate, onClose, onSaved }) {
   );
 }
 
-function DebtMove({ space, debt, rate, onClose, onSaved }) {
+function DebtMove({ space, debt, onClose, onSaved }) {
   const owe = debt.direction === 'owe';
   const left = debtLeft(debt);
   const [kind, setKind] = useState(owe ? 'debt_out' : 'debt_in');
-  const [f, setF] = useState({ amount: String(left), method: lastPick().method || 'cash', rate: rate ? String(rate) : '' });
+  const [f, setF] = useState({ amount: String(left), method: lastPick().method || 'cash' });
   const [error, setError] = useState('');
   const repay = owe ? kind === 'debt_out' : kind === 'debt_in';
   async function save(e) {
     e.preventDefault();
     setError('');
     try {
-      await api('money', { method: 'POST', body: { space_id: space.id, kind, debt_id: debt.id, amount: f.amount, method: f.method, rate: debt.currency === 'uzs' ? f.rate : undefined, note: debt.person } });
+      await api('money', { method: 'POST', body: { space_id: space.id, kind, debt_id: debt.id, amount: f.amount, method: f.method, note: debt.person } });
       onSaved();
     } catch (err) { setError(err.message); }
   }
@@ -445,10 +446,7 @@ function DebtMove({ space, debt, rate, onClose, onSaved }) {
             <button type="button" key={k} className={kind === k ? 'on' : ''} onClick={() => { setKind(k); setF({ ...f, amount: (owe ? k === 'debt_out' : k === 'debt_in') ? String(left) : '' }); }}>{l}</button>
           ))}
         </div>
-        <div className="field-row">
-          <label className="field"><span>Summa ({debt.currency === 'uzs' ? "so'm" : '$'})</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/\s/g, '') })} required autoFocus /></label>
-          {debt.currency === 'uzs' && <label className="field"><span>Kurs: 1 $ = … so'm</span><input inputMode="decimal" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value.replace(/\s/g, '') })} required /></label>}
-        </div>
+        <label className="field"><span>Summa ({debt.currency === 'uzs' ? "so'm" : '$'})</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/\s/g, '') })} required autoFocus /></label>
         <div className="seg" role="group" aria-label="Usul">
           {[['cash', 'Naqd'], ['bank', 'Karta']].map(([k, l]) => <button type="button" key={k} className={f.method === k ? 'on' : ''} onClick={() => setF({ ...f, method: k })}>{l}</button>)}
         </div>
@@ -496,16 +494,14 @@ function PlanForm({ space, onClose, onSaved }) {
 
 function TransferForm({ finance, projects, dir, onClose, onSaved }) {
   const last = lastPick();
-  const [f, setF] = useState({ project: String(projects[0]?.id || ''), amount: '', note: '', day: localToday(), currency: last.currency || 'uzs', method: 'bank', rate: '' });
-  const [rate, setRate] = useState('');
-  useEffect(() => { api('money?month=' + localToday().slice(0, 7)).then((d) => { if (d.rate) { setRate(String(d.rate)); setF((x) => (x.rate ? x : { ...x, rate: String(d.rate) })); } }).catch(() => {}); }, []);
+  const [f, setF] = useState({ project: String(projects[0]?.id || ''), amount: '', note: '', day: localToday(), currency: last.currency || 'uzs', method: 'bank' });
   const [error, setError] = useState('');
   async function save(e) {
     e.preventDefault();
     setError('');
     const pid = Number(f.project);
     try {
-      await api('money/transfer', { method: 'POST', body: { from_space_id: dir === 'out' ? finance.id : pid, to_space_id: dir === 'out' ? pid : finance.id, amount: f.amount, currency: f.currency, method: f.method, rate: f.currency === 'uzs' ? f.rate : undefined, note: f.note, day: f.day } });
+      await api('money/transfer', { method: 'POST', body: { from_space_id: dir === 'out' ? finance.id : pid, to_space_id: dir === 'out' ? pid : finance.id, amount: f.amount, currency: f.currency, method: f.method, note: f.note, day: f.day } });
       onSaved();
     } catch (err) { setError(err.message); }
   }
@@ -515,7 +511,7 @@ function TransferForm({ finance, projects, dir, onClose, onSaved }) {
         <div className="chips">
           {projects.map((p) => <button type="button" key={p.id} className={`chip ${f.project === String(p.id) ? 'on' : ''}`} onClick={() => setF({ ...f, project: String(p.id) })}>{p.name}</button>)}
         </div>
-        <AmountFields f={f} setF={setF} rate={rate} />
+        <AmountFields f={f} setF={setF} />
         <label className="field"><span>Sana</span><input type="date" value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} /></label>
         <label className="field"><span>Nima uchun</span><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} placeholder={dir === 'out' ? 'Masalan: reklama boshlash uchun' : 'Masalan: dekabr foydasi'} maxLength={300} /></label>
         <p className="muted small">{dir === 'out' ? "Finance'da chiqim, loyihada kirim bo'lib yoziladi." : "Loyihada chiqim, Finance'da kirim bo'lib yoziladi."} Loyiha foydasiga ta'sir qilmaydi.</p>

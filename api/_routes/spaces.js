@@ -2,6 +2,7 @@ import { HttpError, text, int, num, isoDate, oneOf } from '../_lib/http.js';
 import { query, transaction } from '../_lib/db.js';
 import { today } from '../_lib/time.js';
 import { getSettings } from './settings.js';
+import { officialRate } from '../_lib/rate.js';
 
 // Bo'limlar (spaces): chap menyudagi Ish · Hayot · Baza guruhlari. Har biri o'z shabloniga (kind) ega.
 export const GROUPS = ['ish', 'hayot', 'baza'];
@@ -347,14 +348,18 @@ export async function cashBy(spaceId) {
   return rows.filter((r) => Math.abs(r.balance) > 0.004);
 }
 
-/** Pul summasini o'qish: asl valyuta, kurs va dollar ekvivalenti. */
-function readAmount(body) {
+/**
+ * Pul summasini o'qish: asl valyuta, kurs va dollar ekvivalenti.
+ * Kurs yuborilmasa, yozuv kunidagi Markaziy bank kursi, u olinmasa oxirgi ishlatilgan kurs qo'llanadi.
+ */
+async function readAmount(body, when, today) {
   const currency = oneOf(body.currency, CURRENCIES, 'usd');
   const method = oneOf(body.method, METHODS, 'bank');
   const orig = num(body.amount, { min: 0.01, max: 1e13 });
   let rate = null, usd = orig;
   if (currency === 'uzs') {
-    rate = num(body.rate, { min: 1, max: 1e6 });
+    rate = body.rate ? num(body.rate, { min: 1, max: 1e6 }) : (await officialRate(when > today ? today : when)) || (await latestRate());
+    if (!rate) throw new HttpError(503, "Dollar kursini olib bo'lmadi. Birozdan keyin qayta saqlang.");
     usd = Math.round((orig / rate) * 100) / 100;
     if (usd < 0.01) usd = 0.01;
   }
@@ -476,8 +481,8 @@ export async function money(req, res, [idPart]) {
         if (!dbt) throw new HttpError(400, 'Qarz topilmadi');
         body.currency = dbt.currency;
       }
-      const a = readAmount(body);
       const when = isoDate(body.day, { required: false }) || day;
+      const a = await readAmount(body, when, day);
       const clientIdV = body.client_id ? int(body.client_id, 1, 1e9) : null;
       if (clientIdV) {
         const [c] = await query('SELECT id FROM lifeos.clients WHERE id = $1 AND space_id = $2', [clientIdV, sid]);
@@ -500,8 +505,8 @@ export async function money(req, res, [idPart]) {
     const from = await spaceId(body.from_space_id);
     const to = await spaceId(body.to_space_id);
     if (from === to) throw new HttpError(400, "Bir bo'limdan o'ziga o'tkazib bo'lmaydi");
-    const a = readAmount(body);
     const when = isoDate(body.day, { required: false }) || day;
+    const a = await readAmount(body, when, day);
     const note = text(body.note, { max: 300, required: false });
     // Ikki yozuv bitta tranzaksiyada; id'lar oldindan olinadi, shunda ular bir-biriga bog'lanadi
     const [{ a: ia, b: ib }] = await query("SELECT nextval('lifeos.money_entries_id_seq')::int AS a, nextval('lifeos.money_entries_id_seq')::int AS b");
