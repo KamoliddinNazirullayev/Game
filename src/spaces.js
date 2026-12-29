@@ -88,7 +88,7 @@ export function monthName(month) {
 }
 
 export const CURRENCY_LABEL = { usd: '$', uzs: "so'm" };
-export const METHOD_LABEL = { cash: 'naqd', bank: 'naqdsiz' };
+export const METHOD_LABEL = { cash: 'naqd', bank: 'karta' };
 
 /** So'm: 1 500 000 so'm */
 export function som(v) {

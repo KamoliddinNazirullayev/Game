@@ -194,7 +194,7 @@ export function EntryList({ entries, onChanged, showSpace = false }) {
           <li key={e.id}>
             <span className="grow">
               {e.client_name || e.note || e.category || KIND_TEXT[e.kind]}{peer && <span className="muted"> · {peer}</span>}{showSpace && <span className="muted"> · {e.space_name}</span>}
-              <span className="muted small"> · {shortDate(e.day)}{e.client_name && e.period && e.period !== String(e.day).slice(0, 7) ? ` · ${monthShort(e.period)} uchun` : ''}{e.client_name && e.note ? ` · ${e.note}` : ''}{!e.client_name && e.category && e.note ? ` · ${e.category}` : ''}{e.qty ? ` · ${e.qty} ta` : ''} · {METHOD_LABEL[e.method] || 'naqdsiz'}</span>
+              <span className="muted small"> · {shortDate(e.day)}{e.client_name && e.period && e.period !== String(e.day).slice(0, 7) ? ` · ${monthShort(e.period)} uchun` : ''}{e.client_name && e.note ? ` · ${e.note}` : ''}{!e.client_name && e.category && e.note ? ` · ${e.category}` : ''}{e.qty ? ` · ${e.qty} ta` : ''} · {METHOD_LABEL[e.method] || 'karta'}</span>
             </span>
             <span className="entry-amt">
               <b className={e.kind === 'income' ? 'pos' : e.kind.startsWith('transfer') || e.kind.startsWith('debt') ? 'muted' : ''}>{plus ? '+' : '\u2212'}{e.currency === 'uzs' ? som(e.amount_orig) : usd(e.amount_orig ?? e.amount).replace('\u2212', '')}</b>
@@ -219,7 +219,7 @@ function shiftMonth(month, k) {
   return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
 }
 
-/** Valyuta ($ / so'm), usul (naqd / naqdsiz) va summa. So'm kursini server o'zi aniqlaydi. */
+/** Valyuta ($ / so'm), usul (naqd / karta) va summa. So'm kursini server o'zi aniqlaydi. */
 export function AmountFields({ f, setF, label = 'Summa' }) {
   return (
     <>
@@ -228,7 +228,7 @@ export function AmountFields({ f, setF, label = 'Summa' }) {
           {[['usd', '$ dollar'], ['uzs', "so'm"]].map(([k, l]) => <button type="button" key={k} className={f.currency === k ? 'on' : ''} onClick={() => setF({ ...f, currency: k })}>{l}</button>)}
         </div>
         <div className="seg" role="group" aria-label="Usul">
-          {[['cash', 'Naqd'], ['bank', 'Naqdsiz']].map(([k, l]) => <button type="button" key={k} className={f.method === k ? 'on' : ''} onClick={() => setF({ ...f, method: k })}>{l}</button>)}
+          {[['cash', 'Naqd'], ['bank', 'Karta']].map(([k, l]) => <button type="button" key={k} className={f.method === k ? 'on' : ''} onClick={() => setF({ ...f, method: k })}>{l}</button>)}
         </div>
       </div>
       <label className="field"><span>{label} ({f.currency === 'uzs' ? "so'm" : '$'})</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/\s/g, '') })} required autoFocus /></label>
@@ -353,14 +353,14 @@ export function ItemList({ space, kind, title, placeholder, right, render, extra
   );
 }
 
-/** Kassa: valyuta va usul bo'yicha qoldiq (naqd $, naqdsiz $, naqd so'm, naqdsiz so'm). */
+/** Kassa: valyuta va usul bo'yicha qoldiq (naqd $, karta $, naqd so'm, karta so'm). */
 export function CashLines({ cash }) {
   if (!cash?.length) return <p className="muted small">Hali pul yozuvi yo'q.</p>;
   return (
     <div className="cash-grid">
       {cash.map((c) => (
         <div key={`${c.currency}-${c.method}`} className="cash-cell">
-          <span className="muted small">{c.method === 'cash' ? 'Naqd' : 'Naqdsiz'} {c.currency === 'uzs' ? "so'm" : 'dollar'}</span>
+          <span className="muted small">{c.method === 'cash' ? 'Naqd' : 'Karta'} {c.currency === 'uzs' ? "so'm" : 'dollar'}</span>
           <b className={c.balance < 0 ? 'neg' : ''}>{c.currency === 'uzs' ? som(c.balance) : usd(c.balance)}</b>
         </div>
       ))}

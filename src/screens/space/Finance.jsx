@@ -211,7 +211,7 @@ function dayLabel(iso) {
   return shortDate(day);
 }
 
-const accountName = (c) => `${c.method === 'cash' ? 'Naqd' : 'Naqdsiz'} ${c.currency === 'uzs' ? "so'm" : 'dollar'}`;
+const accountName = (c) => `${c.method === 'cash' ? 'Naqd' : 'Karta'} ${c.currency === 'uzs' ? "so'm" : 'dollar'}`;
 
 /** Kassa karta ko'rinishida: tanlangan hisob oldinda, qolganlari pastda ro'yxatda. */
 function CashCards({ cash, opening }) {
@@ -227,7 +227,7 @@ function CashCards({ cash, opening }) {
         {cash.length > 1 && <div className={`w-plastic back ${tone(cash[(at + 1) % cash.length])}`} aria-hidden="true" />}
         <div key={at} className={`w-plastic ${tone(c)}`} aria-hidden="true">
           <div className="w-plastic-top"><b>Life OS</b>{c.method === 'bank' && <svg width="34" height="26" viewBox="0 0 34 26" fill="none" stroke="currentColor"><rect x=".5" y=".5" width="33" height="25" rx="5" /><path d="M12 .5v25M22 .5v25M0 9h12M0 17h12M22 9h12M22 17h12" /></svg>}</div>
-          <div><span>Hisob</span><b>{c.method === 'cash' ? 'Naqd pul' : 'Naqdsiz'}</b><span>Valyuta</span><b>{c.currency === 'uzs' ? "So'm" : 'Dollar'}</b></div>
+          <div><span>Hisob</span><b>{c.method === 'cash' ? 'Naqd pul' : 'Karta'}</b><span>Valyuta</span><b>{c.currency === 'uzs' ? "So'm" : 'Dollar'}</b></div>
         </div>
       </div>
       <div className="w-cash-now">
@@ -273,7 +273,7 @@ function Transactions({ entries, onChanged }) {
           const plus = PLUS.includes(e.kind);
           const peer = e.peer_space_name ? suffix(e.peer_space_name, plus ? 'dan' : 'ga') : '';
           const title = e.note || e.category || KIND_TITLE[e.kind];
-          const sub = [peer, e.note && e.category, METHOD_LABEL[e.method] || 'naqdsiz', e.currency === 'uzs' && `≈ ${usd(e.amount)}`].filter(Boolean).join(' · ');
+          const sub = [peer, e.note && e.category, METHOD_LABEL[e.method] || 'karta', e.currency === 'uzs' && `≈ ${usd(e.amount)}`].filter(Boolean).join(' · ');
           return (
             <Fragment key={e.id}>
               {(i === 0 || isoDay(shown[i - 1].day) !== isoDay(e.day)) && <li className="w-day">{dayLabel(e.day)}</li>}
@@ -291,7 +291,7 @@ function Transactions({ entries, onChanged }) {
   );
 }
 
-/** Tez xarajat: summa va tur. Valyuta va naqd/naqdsiz oxirgi tanlovdan olinadi. */
+/** Tez xarajat: summa va tur. Valyuta va naqd/karta oxirgi tanlovdan olinadi. */
 function QuickExpense({ space, rate, plan, types, limits, spentBy, onClose, onSaved }) {
   const last = lastPick();
   const [f, setF] = useState({
