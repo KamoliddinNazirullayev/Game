@@ -422,6 +422,53 @@ async function uzsView(space, from, to, rate) {
   return { ...sum, by_category: byCat, rate: Number(rate) };
 }
 
+/** Finance'dagi "Loyihalar": kontentdan tashqari Ish bo'limlari. */
+const PROJECT_KINDS = ['agency', 'product', 'launch'];
+
+/**
+ * Loyihalar puli bir joyda: oy natijasi, hisobdagi qoldiq va mijozlardan kutilayotgan to'lovlar.
+ * O'tkazma va dividend foydaga kirmaydi, faqat qoldiqni o'zgartiradi. Kurs bo'lsa so'mdagi qiymatlar ham qaytadi.
+ */
+async function projectsMoney(day) {
+  const [from, to] = monthRange(day.slice(0, 7));
+  const rate = await latestRate();
+  const list = (await listSpaces(day)).filter((s) => s.grp === 'ish' && PROJECT_KINDS.includes(s.kind));
+  const ids = list.map((s) => s.id);
+  const totals = async (v) => Object.fromEntries((await query(
+    `SELECT space_id,
+       COALESCE(SUM(${v}) FILTER (WHERE kind = 'income' AND ${ACC_DAY()} >= $2 AND ${ACC_DAY()} < $3), 0)::float AS income,
+       COALESCE(SUM(${v}) FILTER (WHERE kind = 'expense' AND category IS DISTINCT FROM 'Dividend' AND ${ACC_DAY()} >= $2 AND ${ACC_DAY()} < $3), 0)::float AS expense,
+       COALESCE(SUM(CASE WHEN kind IN ('income','transfer_in','debt_in') THEN ${v} ELSE -${v} END), 0)::float AS balance
+     FROM lifeos.money_entries WHERE voided_at IS NULL AND space_id = ANY($1::int[]) GROUP BY space_id`,
+    [ids, from, to],
+  )).map((r) => [r.space_id, r]));
+  const usdBy = await totals('amount');
+  const uzsBy = rate ? await totals(`(CASE WHEN currency = 'uzs' THEN amount_orig ELSE amount * ${Number(rate)} END)`) : null;
+  const clientRows = await clientsWithStatus(day);
+
+  const view = (space, by, cur) => {
+    const t = by[space.id] || { income: 0, expense: 0, balance: 0 };
+    const toCur = (c) => (c.currency === cur ? c.left_orig : cur === 'uzs' ? c.left_orig * rate : rate ? c.left_orig / rate : 0);
+    const waiting = clientRows.filter((c) => c.space_id === space.id && c.status === 'active' && c.pay_status !== 'paid_ahead' && c.left_orig > 0);
+    const group = (rows) => ({ n: rows.length, amount: rows.reduce((a, c) => a + toCur(c), 0) });
+    const late = waiting.filter((c) => c.due_date < day);
+    const next = waiting.filter((c) => c.due_date >= day);
+    return {
+      income: t.income, expense: t.expense, profit: t.income - t.expense, balance: t.balance,
+      late: group(late),
+      due: { ...group(next), by: next.map((c) => c.due_date).sort().pop() || null },
+    };
+  };
+  return {
+    month: day.slice(0, 7),
+    rate,
+    projects: list.map((s) => ({
+      id: s.id, key: s.key, name: s.name, icon: s.icon, color: s.color, kind: s.kind,
+      usd: view(s, usdBy, 'usd'), uzs: uzsBy ? view(s, uzsBy, 'uzs') : null,
+    })),
+  };
+}
+
 export async function money(req, res, [idPart]) {
   const settings = await getSettings();
   const day = today(settings.timezone);
@@ -499,6 +546,10 @@ export async function money(req, res, [idPart]) {
       return res.status(201).json({ id: row.id });
     }
     throw new HttpError(405, "Usul qo'llab-quvvatlanmaydi");
+  }
+  if (idPart === 'projects') {
+    if (req.method !== 'GET') throw new HttpError(405, "Usul qo'llab-quvvatlanmaydi");
+    return res.status(200).json(await projectsMoney(day));
   }
   if (idPart === 'transfer') {
     if (req.method !== 'POST') throw new HttpError(405, "Usul qo'llab-quvvatlanmaydi");
