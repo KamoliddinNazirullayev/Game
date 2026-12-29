@@ -905,8 +905,12 @@ test('DB', { skip }, async (t) => {
     const fin = spaces.find((s) => s.kind === 'finance');
     const c = (await call('clients', { method: 'POST', headers: h, body: { space_id: syn.id, name: 'Travels Park', monthly_fee: 6000000, currency: 'uzs', method: 'cash' } })).body.item;
     assert.equal(c.currency, 'uzs');
-    // So'mda kurssiz yozib bo'lmaydi
-    assert.equal((await call('money', { method: 'POST', headers: h, body: { space_id: syn.id, kind: 'income', amount: 3000000, currency: 'uzs', client_id: c.id } })).statusCode, 400);
+    // Kurs hech qayerdan olinmasa (manba yopiq, oldingi yozuv yo'q), taxminiy kurs bilan yozilmaydi
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = async () => { throw new Error('tarmoq yopiq'); };
+    try {
+      assert.equal((await call('money', { method: 'POST', headers: h, body: { space_id: syn.id, kind: 'income', amount: 3000000, currency: 'uzs', client_id: c.id } })).statusCode, 503);
+    } finally { globalThis.fetch = realFetch; }
     const ov0 = (await call('overview', { headers: h })).body;
     const month = ov0.month;
     const [y, m] = month.split('-').map(Number);
@@ -976,6 +980,31 @@ test('DB', { skip }, async (t) => {
     assert.equal(steps.length, 5, "eski bosqichlar saqlanadi");
     const ov = (await call('overview', { headers: h })).body;
     assert.equal(ov.projects.find((p) => p.key === 'masterclass').kpi, '1 epizod · 0 chiqdi');
+  });
+
+  await t.test("so'm yozuvida kurs yuborilmasa: o'sha kundagi rasmiy kurs, manba ishlamasa oxirgi kurs", async () => {
+    const h = cookie();
+    const fin = (await call('spaces', { headers: h })).body.spaces.find((s) => s.kind === 'finance');
+    const realFetch = globalThis.fetch;
+    const urls = [];
+    const add = async (day) => {
+      const r = await call('money', { method: 'POST', headers: h, body: { space_id: fin.id, kind: 'income', amount: 2400000, currency: 'uzs', method: 'bank', category: 'Maosh', day } });
+      assert.equal(r.statusCode, 201);
+      const e = (await call('money', { headers: h, query: { space_id: String(fin.id), month: day.slice(0, 7) } })).body.entries.find((x) => x.id === r.body.id);
+      await call(`money/${e.id}`, { method: 'DELETE', headers: h });
+      return e;
+    };
+    try {
+      globalThis.fetch = async (url) => { urls.push(String(url)); return { ok: true, json: async () => [{ Ccy: 'USD', Nominal: '1', Rate: '12000.00' }] }; };
+      const a = await add('2020-01-15');
+      assert.ok(urls[0].endsWith('/json/USD/2020-01-15/'));
+      assert.deepEqual([a.rate, a.amount, a.amount_orig], [12000, 200, 2400000]);
+      const last = (await call('spaces', { headers: h })).body.rate;
+      globalThis.fetch = async () => { throw new Error('tarmoq yopiq'); };
+      assert.equal((await add('2020-01-16')).rate, last);
+    } finally {
+      globalThis.fetch = realFetch;
+    }
   });
 
   await t.test("finance: so'mda ko'rinish, qarz kirim/xarajatga kirmaydi, rejali to'lov, dividend foydadan tashqari", async () => {

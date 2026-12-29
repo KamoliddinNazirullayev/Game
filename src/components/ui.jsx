@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, haptic, confirmAction } from '../api.js';
 import { localToday, addDaysLocal, shortDate } from '../format.js';
-import { useSpaces, parseQuick, changed, money, suffix, KIND_LABEL, som, usd, usd as usdFmt, METHOD_LABEL } from '../spaces.js';
+import { useSpaces, parseQuick, changed, money, suffix, KIND_LABEL, som, usd, METHOD_LABEL } from '../spaces.js';
 import TaskRow from './TaskRow.jsx';
 import TaskForm from './TaskForm.jsx';
 import Sheet from './Sheet.jsx';
@@ -219,24 +219,19 @@ function shiftMonth(month, k) {
   return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
 }
 
-/** Valyuta ($ / so'm), usul (naqd / naqdsiz) va so'mda kurs. */
-export function AmountFields({ f, setF, rate, label = 'Summa' }) {
-  const usd = f.currency === 'uzs' && Number(f.rate) > 0 && Number(f.amount) > 0 ? Number(f.amount) / Number(f.rate) : null;
+/** Valyuta ($ / so'm), usul (naqd / naqdsiz) va summa. So'm kursini server o'zi aniqlaydi. */
+export function AmountFields({ f, setF, label = 'Summa' }) {
   return (
     <>
       <div className="row gap amount-segs">
         <div className="seg" role="group" aria-label="Valyuta">
-          {[['usd', '$ dollar'], ['uzs', "so'm"]].map(([k, l]) => <button type="button" key={k} className={f.currency === k ? 'on' : ''} onClick={() => setF({ ...f, currency: k, rate: k === 'uzs' ? (f.rate || rate || '') : f.rate })}>{l}</button>)}
+          {[['usd', '$ dollar'], ['uzs', "so'm"]].map(([k, l]) => <button type="button" key={k} className={f.currency === k ? 'on' : ''} onClick={() => setF({ ...f, currency: k })}>{l}</button>)}
         </div>
         <div className="seg" role="group" aria-label="Usul">
           {[['cash', 'Naqd'], ['bank', 'Naqdsiz']].map(([k, l]) => <button type="button" key={k} className={f.method === k ? 'on' : ''} onClick={() => setF({ ...f, method: k })}>{l}</button>)}
         </div>
       </div>
-      <div className="field-row">
-        <label className="field"><span>{label} ({f.currency === 'uzs' ? "so'm" : '$'})</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/\s/g, '') })} required autoFocus /></label>
-        {f.currency === 'uzs' && <label className="field"><span>Kurs: 1 $ = … so'm</span><input inputMode="decimal" value={f.rate} onChange={(e) => setF({ ...f, rate: e.target.value.replace(/\s/g, '') })} required /></label>}
-      </div>
-      {usd !== null && <p className="muted small">≈ {usdFmt(usd)}. Hisobotlarda shu kurs bilan dollarga aylantiriladi, keyin kurs o'zgarsa ham eski summa o'zgarmaydi.</p>}
+      <label className="field"><span>{label} ({f.currency === 'uzs' ? "so'm" : '$'})</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/\s/g, '') })} required autoFocus /></label>
     </>
   );
 }
@@ -248,16 +243,12 @@ export const AGENCY_EXPENSE = ['Obunalar', 'Oyliklar', 'Marketing', "Ta'lim", 'T
 
 export function MoneyForm({ space, kind: initKind = 'income', product = false, clients, client, defaultClientId, onClose, onSaved }) {
   const thisMonth = localToday().slice(0, 7);
-  const [rate, setRate] = useState('');
   const [f, setF] = useState({
     kind: initKind, amount: client ? String(client.left_orig || client.monthly_fee || '') : '', category: client ? "Mijoz to'lovi" : '', note: '', qty: '', day: localToday(),
-    currency: client?.currency || 'usd', method: client?.method || 'bank', rate: '',
+    currency: client?.currency || 'usd', method: client?.method || 'bank',
     client_id: client ? String(client.id) : defaultClientId ? String(defaultClientId) : '', period: client?.due_period || thisMonth,
   });
   const [error, setError] = useState('');
-  useEffect(() => {
-    api('money?month=' + thisMonth).then((d) => { if (d.rate) { setRate(String(d.rate)); setF((x) => (x.currency === 'uzs' && !x.rate ? { ...x, rate: String(d.rate) } : x)); } }).catch(() => {});
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
   const agency = !!clients;
   const personal = space.kind === 'finance';
@@ -268,7 +259,7 @@ export function MoneyForm({ space, kind: initKind = 'income', product = false, c
     e.preventDefault();
     setError('');
     try {
-      const body = { space_id: space.id, kind: f.kind, amount: f.amount, currency: f.currency, method: f.method, rate: f.currency === 'uzs' ? f.rate : undefined, category: f.category, note: f.note, day: f.day, qty: f.qty ? Number(f.qty) : null };
+      const body = { space_id: space.id, kind: f.kind, amount: f.amount, currency: f.currency, method: f.method, category: f.category, note: f.note, day: f.day, qty: f.qty ? Number(f.qty) : null };
       if (f.client_id) { body.client_id = Number(f.client_id); if (f.kind === 'income') body.period = f.period; }
       await api('money', { method: 'POST', body });
       onSaved();
@@ -278,7 +269,7 @@ export function MoneyForm({ space, kind: initKind = 'income', product = false, c
   }
   const pickClient = (id) => {
     const c = (clients || []).find((x) => String(x.id) === id);
-    setF({ ...f, client_id: id, category: id ? "Mijoz to'lovi" : f.category, currency: c?.currency || f.currency, method: c?.method || f.method, amount: c ? String(c.left_orig || c.monthly_fee || '') : f.amount, rate: (c?.currency || f.currency) === 'uzs' ? (f.rate || rate) : f.rate, period: c?.due_period || f.period });
+    setF({ ...f, client_id: id, category: id ? "Mijoz to'lovi" : f.category, currency: c?.currency || f.currency, method: c?.method || f.method, amount: c ? String(c.left_orig || c.monthly_fee || '') : f.amount, period: c?.due_period || f.period });
   };
   return (
     <Sheet title={client ? `${client.name}: to'lov qabul qilish` : `${space.name}: pul yozuvi`} onClose={onClose}>
@@ -298,7 +289,7 @@ export function MoneyForm({ space, kind: initKind = 'income', product = false, c
             </select>
           </label>
         )}
-        <AmountFields f={f} setF={setF} rate={rate} />
+        <AmountFields f={f} setF={setF} />
         {f.kind === 'income' && f.client_id && (
           <div className="chips" aria-label="Qaysi oy uchun">
             {[-1, 0, 1].map((k) => { const m = shiftMonth(thisMonth, k); return <button type="button" key={m} className={`chip ${f.period === m ? 'on' : ''}`} onClick={() => setF({ ...f, period: m })}>{monthShort(m)} uchun</button>; })}
