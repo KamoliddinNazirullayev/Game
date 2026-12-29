@@ -1119,6 +1119,30 @@ test('DB', { skip }, async (t) => {
     assert.equal((await patch(id, { amount: 5 })).statusCode, 404, "o'chirilgan yozuv tahrirlanmaydi");
   });
 
+  await t.test("kutilayotgan pul: qoldiqqa kirmaydi, kelganda bitta kirim bo'ladi", async () => {
+    const h = cookie();
+    const fin = (await call('spaces', { headers: h })).body.spaces.find((s) => s.kind === 'finance');
+    const q = { space_id: String(fin.id) };
+    const list = async (direction) => (await call('planned', { headers: h, query: { ...q, ...(direction && { direction }) } })).body.planned.map((p) => p.title);
+    const bal = async () => (await call('money', { headers: h, query: q })).body.uzs.balance;
+    const add = async (body) => (await call('planned', { method: 'POST', headers: h, body: { space_id: fin.id, currency: 'uzs', ...body } })).body.item;
+    const before = await bal();
+    const inn = await add({ title: 'Maosh kutilmoqda', amount_orig: 3000000, due_day: '2027-01-05', direction: 'in' });
+    const out = await add({ title: 'Ijara', amount_orig: 1000000 });
+    assert.equal(out.direction, 'out', "yo'nalishsiz yozuv to'lov hisoblanadi");
+    assert.deepEqual(await list('in'), ['Maosh kutilmoqda']);
+    assert.ok(!(await list()).includes('Maosh kutilmoqda'));
+    assert.equal(await bal(), before, 'kutilayotgan pul qoldiqqa kirmaydi');
+    const receive = (kind, planned_id, amount) => call('money', { method: 'POST', headers: h, body: { space_id: fin.id, kind, amount, currency: 'uzs', rate: 12500, planned_id } });
+    assert.equal((await receive('expense', inn.id, 3000000)).statusCode, 409, "kutilgan pul xarajat bo'lib yopilmaydi");
+    const two = await Promise.all([receive('income', inn.id, 3000000), receive('income', inn.id, 3000000)]);
+    assert.deepEqual(two.map((r) => r.statusCode).sort(), [201, 409], 'ikki marta bosilsa ham bitta kirim');
+    assert.equal(Math.round(await bal() - before), 3000000);
+    assert.deepEqual(await list('in'), []);
+    assert.equal((await receive('expense', out.id, 1000000)).statusCode, 201);
+    assert.ok(!(await list()).includes('Ijara'));
+  });
+
   await t.test("namoz: boshlang'ich qazo, o'qilmagan qo'shiladi, qazo ayiriladi, belgilanmagan kun qarz emas", async () => {
     const h = cookie();
     const sp = (await call('spaces', { headers: h })).body.spaces.find((s) => s.kind === 'prayer');

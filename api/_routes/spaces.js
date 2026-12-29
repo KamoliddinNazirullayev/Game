@@ -133,7 +133,10 @@ function crud({ table, fields, order, extraSelect = '' }) {
         if (req.query.space_id) { params.push(int(req.query.space_id, 1, 1e9)); where += ` AND x.space_id = $${params.length}`; }
         if (req.query.kind && table === 'items') { params.push(oneOf(req.query.kind, ITEM_KINDS)); where += ` AND x.kind = $${params.length}`; }
         if (req.query.parent_id && table === 'items') { params.push(int(req.query.parent_id, 1, 1e9)); where += ` AND x.parent_id = $${params.length}`; }
-        if (table === 'planned') where += req.query.done === '1' ? '' : ' AND x.done_at IS NULL';
+        if (table === 'planned') {
+          params.push(oneOf(req.query.direction, ['in', 'out'], 'out'));
+          where += ` AND x.direction = $${params.length}${req.query.done === '1' ? '' : ' AND x.done_at IS NULL'}`;
+        }
         if (req.query.id && table === 'items') { params.push(int(req.query.id, 1, 1e9)); where += ` AND x.id = $${params.length}`; }
         const rows = await query(`SELECT x.*${extraSelect} FROM lifeos.${table} x WHERE ${where} ORDER BY ${order} LIMIT 500`, params);
         return res.status(200).json({ [table]: rows });
@@ -227,6 +230,7 @@ export const planned = crud({
     currency: { read: (v) => oneOf(v, ['usd', 'uzs'], 'uzs') },
     category: t(60),
     due_day: d,
+    direction: { read: (v) => oneOf(v, ['in', 'out'], 'out') },
   },
 });
 
@@ -537,12 +541,21 @@ export async function money(req, res, [idPart]) {
       }
       // Mijoz to'lovi qaysi oy uchun: berilmasa, to'langan kunning oyi
       const period = clientIdV && kind === 'income' ? (/^\d{4}-\d{2}$/.test(body.period || '') ? body.period : when.slice(0, 7)) : null;
+      // Rejadagi to'lov yoki kutilgan pul bo'lsa, yozuv va "bajarildi" belgisi bitta so'rovda: takror bosilsa ikkinchi yozuv paydo bo'lmaydi
+      const plannedId = body.planned_id ? int(body.planned_id, 1, 1e9) : null;
+      if (plannedId && !['income', 'expense'].includes(kind)) throw new HttpError(400, "Yozuv turi noto'g'ri");
       const [row] = await query(
-        `INSERT INTO lifeos.money_entries (space_id, day, kind, amount, amount_orig, currency, method, rate, category, note, qty, client_id, period, debt_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14) RETURNING id`,
+        `WITH pl AS (
+           UPDATE lifeos.planned SET done_at = now(), updated_at = now()
+           WHERE id = $15::int AND space_id = $1::int AND direction = $16 AND done_at IS NULL AND archived_at IS NULL RETURNING id)
+         INSERT INTO lifeos.money_entries (space_id, day, kind, amount, amount_orig, currency, method, rate, category, note, qty, client_id, period, debt_id)
+         SELECT $1::int, $2::date, $3::text, $4::numeric, $5::numeric, $6::text, $7::text, $8::numeric, $9::text, $10::text, $11::int, $12::int, $13::text, $14::int
+         WHERE $15::int IS NULL OR EXISTS (SELECT 1 FROM pl) RETURNING id`,
         [sid, when, kind, a.usd, a.orig, a.currency, a.method, a.rate, debtId ? 'Qarz' : text(body.category, { max: 60, required: false }),
-          text(body.note, { max: 300, required: false }), body.qty ? int(body.qty, 0, 1e6) : null, clientIdV, period, debtId],
+          text(body.note, { max: 300, required: false }), body.qty ? int(body.qty, 0, 1e6) : null, clientIdV, period, debtId,
+          plannedId, kind === 'income' ? 'in' : 'out'],
       );
+      if (!row) throw new HttpError(409, "Bu to'lov allaqachon yozilgan yoki o'chirilgan. Sahifani yangilang.");
       return res.status(201).json({ id: row.id });
     }
     throw new HttpError(405, "Usul qo'llab-quvvatlanmaydi");

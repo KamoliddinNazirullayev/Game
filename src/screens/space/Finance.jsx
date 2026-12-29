@@ -42,12 +42,14 @@ export default function Finance({ space }) {
   const [d, setD] = useState(null);
   const [debts, setDebts] = useState([]);
   const [planned, setPlanned] = useState([]);
+  const [expected, setExpected] = useState([]);
   const [projects, setProjects] = useState(null);
   const [sheet, setSheet] = useState(null);
   const load = useCallback(() => {
     api(`money?space_id=${space.id}`).then(setD).catch(() => setD({ entries: [], summary: {} }));
     api(`debts?space_id=${space.id}`).then((r) => setDebts(r.debts)).catch(() => setDebts([]));
     api(`planned?space_id=${space.id}`).then((r) => setPlanned(r.planned)).catch(() => setPlanned([]));
+    api(`planned?space_id=${space.id}&direction=in`).then((r) => setExpected(r.planned)).catch(() => setExpected([]));
     api('money/projects').then((r) => setProjects(r.projects)).catch(() => setProjects([]));
   }, [space.id]);
   useEffect(() => { load(); }, [load]);
@@ -86,7 +88,7 @@ export default function Finance({ space }) {
   const rate = Number(d?.rate) || 0;
   const plannedIn = (p) => (Number(p.amount_orig) || 0) * (u ? (p.currency === 'usd' ? rate : 1) : p.currency === 'usd' ? 1 : rate ? 1 / rate : 0);
   const plannedSum = planned.reduce((a, p) => a + plannedIn(p), 0);
-  const noAmount = planned.filter((p) => !p.amount_orig).length;
+  const expectedSum = expected.reduce((a, p) => a + plannedIn(p), 0);
   const afterPay = v.balance - plannedSum;
   const hasOpening = space.settings?.opening_uzs != null || space.settings?.opening_balance != null;
   const free = u && hasOpening && limited.length ? v.balance - plannedSum - limitLeft : null;
@@ -126,39 +128,18 @@ export default function Finance({ space }) {
               ? <div className="w-line"><span>Erkin pul<small>qoldiq − to'lovlar − limit qoldig'i</small></span><b className={free < 0 ? 'neg' : ''}>{fmt(free)}</b></div>
               : <div className="w-line"><span>Oy natijasi</span><b className={inc - out < 0 ? 'neg' : ''}>{fmt(inc - out, { sign: true })}</b></div>}
           </section>
-          <section className="card w-planned">
-            <div className="w-top"><h2>To'lanishi kerak</h2><button className="link-btn" onClick={() => setSheet({ t: 'plan' })}>+ to'lov</button></div>
-            {planned.length > 0 && (
-              <>
-                <p className="w-sum lg"><Sum v={plannedSum} uzs={!!u} /></p>
-                <p className="muted small w-under">
-                  {planned.length} ta to'lov{noAmount > 0 && `, ${noAmount} tasida summa yo'q`}
-                  {d && plannedSum > 0 && <> · {afterPay < 0 ? <span className="neg">qoldiqdan {fmt(-afterPay)} yetmaydi</span> : `hammasi to'langach ${fmt(afterPay)} qoladi`}</>}
-                </p>
-                <div className="w-due">
-                  {dueBuckets(planned).map((b) => (
-                    <div key={b.label} className="w-line"><span className={b.late ? 'neg' : ''}>{b.label} <small>{b.list.length} ta</small></span><b className={b.late ? 'neg' : ''}>{fmt(b.list.reduce((a, p) => a + plannedIn(p), 0))}</b></div>
-                  ))}
-                </div>
-              </>
-            )}
-            {planned.length ? (
-              <ul className="w-tiles">
-                {planned.map((p) => (
-                  <li key={p.id}>
-                    <div className="w-tile-top">
-                      <span className="w-ico"><IconMoney name={entryIcon({ kind: 'expense', category: p.category })} /></span>
-                      <button className="w-tile-edit" onClick={() => setSheet({ t: 'plan', plan: p })} aria-label={`Tahrirlash: ${p.title}`} title="Tahrirlash">✎</button>
-                    </div>
-                    <span className="w-tile-name">{p.title}</span>
-                    <b>{p.amount_orig ? amt(p.amount_orig, p.currency) : 'summa yo\u2018q'}</b>
-                    <DueLabel day={p.due_day} />
-                    <button className="w-pay" onClick={() => setSheet({ t: 'expense', plan: p })}>To'landi</button>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="muted small">Kelgusi to'lovlarni shu yerga yozing: to'langanda bir bosishda xarajatga o'tadi.</p>}
-          </section>
+          <PlannedCard cls="w-planned" title="To'lanishi kerak" add="+ to'lov" done="To'landi" unit="to'lov" kind="expense"
+            empty="Kelgusi to'lovlarni shu yerga yozing: to'langanda bir bosishda xarajatga o'tadi."
+            list={planned} sum={plannedSum} valueOf={plannedIn} fmt={fmt} uzs={!!u}
+            after={d && plannedSum > 0 && (afterPay < 0 ? <span className="neg">qoldiqdan {fmt(-afterPay)} yetmaydi</span> : `hammasi to'langach ${fmt(afterPay)} qoladi`)}
+            onEdit={(plan) => setSheet({ t: 'plan', dir: 'out', plan })} onDone={(plan) => setSheet({ t: 'expense', plan })} />
+          <PlannedCard cls="w-expected" title="Kutilayotgan pul" add="+ kutilayotgan" done="Keldi" unit="kirim" kind="income"
+            empty="Sizga kelishi kerak bo'lgan pulni yozing: kimdan, qancha, qachon. Kelganda bir bosishda kirimga o'tadi."
+            list={expected} sum={expectedSum} valueOf={plannedIn} fmt={fmt} uzs={!!u}
+            after={d && expectedSum > 0 && (afterPay + expectedSum < 0
+              ? <span className="neg">kelsa ham to'lovlarga {fmt(-(afterPay + expectedSum))} yetmaydi</span>
+              : `${plannedSum > 0 ? "kelib, to'lovlar to'langach" : 'hammasi kelgach'} qoldiq ${fmt(afterPay + expectedSum)}`)}
+            onEdit={(plan) => setSheet({ t: 'plan', dir: 'in', plan })} onDone={(plan) => setSheet({ t: 'receive', plan })} />
           <section className="card w-debts">
             <div className="w-top"><h2>Qarzlar</h2><button className="link-btn" onClick={() => setSheet({ t: 'debt' })}>+ qarz</button></div>
             {openDebts.length ? (
@@ -210,9 +191,45 @@ export default function Finance({ space }) {
       {sheet?.t === 'opening' && <OpeningForm space={space} onClose={() => { setSheet(null); load(); }} />}
       {sheet?.t === 'debt' && <DebtForm space={space} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
       {sheet?.t === 'debtMove' && <DebtMove space={space} debt={sheet.debt} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
+      {sheet?.t === 'receive' && <ReceiveForm space={space} plan={sheet.plan} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
       {sheet?.t === 'entry' && <EntryForm entry={sheet.entry} expenseTypes={types} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
-      {sheet?.t === 'plan' && <PlanForm space={space} plan={sheet.plan} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); load(); }} />}
+      {sheet?.t === 'plan' && <PlanForm space={space} dir={sheet.dir} plan={sheet.plan} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); load(); }} />}
     </div>
+  );
+}
+
+/** Rejadagi pul: to'lanishi kerak yoki kutilayotgan. Jami, muddat guruhlari va har biri bo'yicha bir bosishli amal. */
+function PlannedCard({ cls, title, add, done, unit, kind, empty, list, sum, valueOf, after, fmt, uzs, onEdit, onDone }) {
+  const noAmount = list.filter((p) => !p.amount_orig).length;
+  return (
+    <section className={`card ${cls}`}>
+      <div className="w-top"><h2>{title}</h2><button className="link-btn" onClick={() => onEdit(null)}>{add}</button></div>
+      {!list.length ? <p className="muted small">{empty}</p> : (
+        <>
+          <p className="w-sum lg"><Sum v={sum} uzs={uzs} /></p>
+          <p className="muted small w-under">{list.length} ta {unit}{noAmount > 0 && `, ${noAmount} tasida summa yo'q`}{after && <> · {after}</>}</p>
+          <div className="w-due">
+            {dueBuckets(list).map((b) => (
+              <div key={b.label} className="w-line"><span className={b.late ? 'neg' : ''}>{b.label} <small>{b.list.length} ta</small></span><b className={b.late ? 'neg' : ''}>{fmt(b.list.reduce((a, p) => a + valueOf(p), 0))}</b></div>
+            ))}
+          </div>
+          <ul className="w-tiles">
+            {list.map((p) => (
+              <li key={p.id}>
+                <div className="w-tile-top">
+                  <span className="w-ico"><IconMoney name={entryIcon({ kind, category: p.category })} /></span>
+                  <button className="w-tile-edit" onClick={() => onEdit(p)} aria-label={`Tahrirlash: ${p.title}`} title="Tahrirlash">✎</button>
+                </div>
+                <span className="w-tile-name">{p.title}</span>
+                <b>{p.amount_orig ? amt(p.amount_orig, p.currency) : 'summa yo\u2018q'}</b>
+                <DueLabel day={p.due_day} />
+                <button className="w-pay" onClick={() => onDone(p)}>{done}</button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -452,8 +469,7 @@ function QuickExpense({ space, rate, plan, types, limits, spentBy, onClose, onSa
     e.preventDefault();
     setError('');
     try {
-      await api('money', { method: 'POST', body: { space_id: space.id, kind: 'expense', amount: f.amount, currency: f.currency, method: f.method, category: f.category || 'Boshqa', note: f.note, day: f.day } });
-      if (plan) await api(`planned/${plan.id}`, { method: 'PATCH', body: { done: true } });
+      await api('money', { method: 'POST', body: { space_id: space.id, kind: 'expense', amount: f.amount, currency: f.currency, method: f.method, category: f.category || 'Boshqa', note: f.note, day: f.day, planned_id: plan?.id } });
       localStorage.setItem(LAST_KEY, JSON.stringify({ currency: f.currency, method: f.method }));
       haptic();
       onSaved();
@@ -607,8 +623,44 @@ function DebtMove({ space, debt, onClose, onSaved }) {
   );
 }
 
-function PlanForm({ space, plan, onClose, onSaved }) {
-  const types = expTypes(space);
+/** Kutilgan pul keldi: haqiqiy kirim yoziladi va ro'yxatdan chiqadi. */
+function ReceiveForm({ space, plan, onClose, onSaved }) {
+  const [f, setF] = useState({
+    amount: plan.amount_orig ? String(Number(plan.amount_orig)) : '', currency: plan.currency, method: 'bank', category: plan.category || '', note: plan.title, day: localToday(),
+  });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  async function save(e) {
+    e.preventDefault();
+    setError('');
+    setBusy(true);
+    try {
+      await api('money', { method: 'POST', body: { space_id: space.id, kind: 'income', planned_id: plan.id, ...f } });
+      haptic();
+      onSaved();
+    } catch (err) { setError(err.message); setBusy(false); }
+  }
+  return (
+    <Sheet title={`Keldi: ${plan.title}`} onClose={onClose}>
+      <form onSubmit={save}>
+        <AmountFields f={f} setF={setF} />
+        <div className="chips">
+          {INCOME_TYPES.map((c) => <button type="button" key={c} className={`chip ${f.category === c ? 'on' : ''}`} onClick={() => setF({ ...f, category: f.category === c ? '' : c })}>{c}</button>)}
+        </div>
+        <div className="field-row">
+          <label className="field"><span>Izoh</span><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={300} /></label>
+          <label className="field"><span>Kelgan sana</span><input type="date" value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} required /></label>
+        </div>
+        {error && <p className="error">{error}</p>}
+        <button className="btn wide" disabled={busy}>Kirimga yozish</button>
+      </form>
+    </Sheet>
+  );
+}
+
+function PlanForm({ space, dir, plan, onClose, onSaved }) {
+  const income = dir === 'in';
+  const types = income ? INCOME_TYPES : expTypes(space);
   const [f, setF] = useState({
     title: plan?.title || '', amount_orig: plan?.amount_orig ? String(Number(plan.amount_orig)) : '', currency: plan?.currency || 'uzs',
     due_day: plan?.due_day ? isoDay(plan.due_day) : '', category: plan?.category || '',
@@ -619,24 +671,24 @@ function PlanForm({ space, plan, onClose, onSaved }) {
     setError('');
     try {
       if (plan) await api(`planned/${plan.id}`, { method: 'PATCH', body: f });
-      else await api('planned', { method: 'POST', body: { space_id: space.id, ...f } });
+      else await api('planned', { method: 'POST', body: { space_id: space.id, direction: dir, ...f } });
       onSaved();
     } catch (err) { setError(err.message); }
   }
   async function remove() {
-    if (!(await confirmAction(`"${plan.title}" to'lovi ro'yxatdan o'chirilsinmi?`))) return;
+    if (!(await confirmAction(`"${plan.title}" ro'yxatdan o'chirilsinmi?`))) return;
     try {
       await api(`planned/${plan.id}`, { method: 'DELETE' });
       onSaved();
     } catch (err) { setError(err.message); }
   }
   return (
-    <Sheet title={plan ? "To'lovni tahrirlash" : "To'lanishi kerak"} onClose={onClose}>
+    <Sheet title={income ? (plan ? 'Kutilayotgan pulni tahrirlash' : 'Kutilayotgan pul') : plan ? "To'lovni tahrirlash" : "To'lanishi kerak"} onClose={onClose}>
       <form onSubmit={save}>
-        <label className="field"><span>Nima uchun</span><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={160} autoFocus placeholder="Masalan: haydovchilik guvohnomasi" /></label>
+        <label className="field"><span>{income ? 'Kimdan, nima uchun' : 'Nima uchun'}</span><input value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} required maxLength={160} autoFocus placeholder={income ? 'Masalan: dekabr maoshi' : 'Masalan: haydovchilik guvohnomasi'} /></label>
         <div className="field-row">
           <label className="field"><span>Summa (ixtiyoriy)</span><input inputMode="decimal" value={f.amount_orig} onChange={(e) => setF({ ...f, amount_orig: e.target.value.replace(/\s/g, '') })} /></label>
-          <label className="field"><span>Qachongacha</span><input type="date" value={f.due_day} onChange={(e) => setF({ ...f, due_day: e.target.value })} /></label>
+          <label className="field"><span>{income ? 'Qachon keladi' : 'Qachongacha'}</span><input type="date" value={f.due_day} onChange={(e) => setF({ ...f, due_day: e.target.value })} /></label>
         </div>
         <div className="seg" role="group" aria-label="Valyuta">
           {[['uzs', "so'm"], ['usd', '$']].map(([k, l]) => <button type="button" key={k} className={f.currency === k ? 'on' : ''} onClick={() => setF({ ...f, currency: k })}>{l}</button>)}
@@ -646,7 +698,7 @@ function PlanForm({ space, plan, onClose, onSaved }) {
         </div>
         {error && <p className="error">{error}</p>}
         <button className="btn wide">Saqlash</button>
-        {plan && <button type="button" className="link-btn small danger" onClick={remove}>To'lovni o'chirish</button>}
+        {plan && <button type="button" className="link-btn small danger" onClick={remove}>Ro'yxatdan o'chirish</button>}
       </form>
     </Sheet>
   );

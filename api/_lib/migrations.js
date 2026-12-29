@@ -627,6 +627,14 @@ export const MIGRATIONS = [
       "UPDATE lifeos.spaces SET archived_at = now() WHERE kind = 'family' AND archived_at IS NULL",
     ],
   },
+  {
+    version: 18,
+    name: 'planned_direction',
+    statements: [
+      // Rejadagi pul ikki yo'nalishda: 'out' to'lanishi kerak, 'in' kutilayotgan kirim
+      "ALTER TABLE lifeos.planned ADD COLUMN IF NOT EXISTS direction TEXT NOT NULL DEFAULT 'out' CHECK (direction IN ('in','out'))",
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;
