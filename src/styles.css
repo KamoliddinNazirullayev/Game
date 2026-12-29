@@ -860,7 +860,6 @@ a.disclosure { text-decoration: none; }
 .small-x { width: 26px; height: 26px; font-size: 12px; color: var(--faint); }
 .wide-seg { display: flex; margin-bottom: 4px; }
 .wide-seg button { flex: 1; }
-.fin-actions { flex-wrap: wrap; }
 .flow { display: flex; gap: 14px; align-items: center; padding: 12px 0; flex-wrap: wrap; }
 .flow-node { display: flex; flex-direction: column; padding: 12px 16px; border-radius: 14px; font-weight: 700; text-align: center;
   background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 40%, transparent); }
@@ -1153,3 +1152,133 @@ button.pill { cursor: pointer; }
 }
 .quiet-line { display: flex; flex-direction: column; gap: 2px; padding: 12px 16px; color: inherit; text-decoration: none; }
 .quiet-line > span { display: block; }
+
+/* Finance: hamyon ko'rinishi. Bir tekis qora/oq yuza, ingichka chegara, bitta oq asosiy tugma. */
+body:has(.wallet) { --w-card: #ffffff; --w-edge: rgba(17, 17, 20, .10); --w-tile: #f3f3f5; --w-btn: #e7e7ea; --w-track: #dcdce1; --w-pink: #c06a9d; --w-in: #2f9e63; --w-out: #cf5b57; --accent: var(--text); --accent-text: var(--bg); --accent-soft: var(--fill); }
+:root[data-theme="dark"] body:has(.wallet) { --w-card: #111113; --w-edge: rgba(255, 255, 255, .11); --w-tile: #29292d; --w-btn: #525257; --w-track: #45454b; --w-pink: #eec6df; --w-in: #86d9a4; --w-out: #d96a66; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) body:has(.wallet) { --w-card: #111113; --w-edge: rgba(255, 255, 255, .11); --w-tile: #29292d; --w-btn: #525257; --w-track: #45454b; --w-pink: #eec6df; --w-in: #86d9a4; --w-out: #d96a66; } }
+body:has(.wallet)::before { display: none; }
+body:has(.wallet) .fab { box-shadow: var(--shadow-lift); }
+.wallet-head { display: flex; align-items: baseline; gap: 10px; padding-bottom: 16px; margin-bottom: 18px; border-bottom: 1px solid var(--w-edge); }
+.wallet-head h1 { font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
+.wallet-grid, .wallet-col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.wallet .card { padding: 20px; border-radius: 22px; background: var(--w-card); border-color: var(--w-edge); box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; min-width: 0; }
+.wallet p { margin: 0; }
+.wallet ul { list-style: none; margin: 0; padding: 0; }
+.wallet button { font: inherit; color: inherit; cursor: pointer; }
+.wallet .link-btn { font-size: 13px; color: var(--w-pink); padding: 4px 0; white-space: nowrap; }
+.w-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; margin-bottom: 12px; }
+.w-top h2 { margin: 0; font-size: 14.5px; font-weight: 600; }
+.w-dots { width: 32px; height: 32px; margin-right: -10px; border: 0; border-radius: 10px; background: none; font-size: 20px !important; line-height: 1 !important; }
+.w-dots:hover { background: var(--w-tile); }
+.w-sum { font-weight: 500; letter-spacing: -.03em; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.w-sum.xl { font-size: clamp(32px, 9.5vw, 38px); }
+.w-sum.lg { font-size: 26px; }
+.w-sum small { font-size: .5em; font-weight: 500; letter-spacing: 0; color: var(--muted); }
+.w-sum small:first-child { margin-right: 5px; vertical-align: .55em; }
+.w-under { margin-top: 4px !important; }
+
+.w-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.7fr); gap: 8px; margin-top: 20px; }
+.w-actions button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0; border: 0; background: none; font-size: 12px; font-weight: 500; min-width: 0; }
+.w-actions span { display: grid; place-items: center; width: 100%; height: 50px; border-radius: 15px; background: var(--w-btn); transition: transform .3s var(--spring), filter .15s; }
+.w-actions .go span { background: var(--text); color: var(--bg); }
+.w-actions button:hover span { filter: brightness(1.12); }
+.w-actions button:active span { transform: scale(.95); }
+
+.w-flowbar { display: flex; gap: 4px; height: 7px; border-radius: 4px; overflow: hidden; background: var(--w-track); }
+.w-flowbar:has(i) { background: none; }
+.w-flowbar i { flex: 0 1 0; min-width: 7px; border-radius: 4px; background: var(--w-in); }
+.w-flowbar .out { background: var(--w-out); }
+.w-pair { display: flex; justify-content: space-between; margin: 12px 0; }
+.w-pair div { display: flex; flex-direction: column; }
+.w-pair div:last-child { text-align: right; }
+.w-pair b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.w-pair span { font-size: 12.5px; color: var(--muted); }
+.wallet .pos { color: var(--w-in); }
+.w-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+.w-line:last-child { padding-bottom: 0; }
+.w-line b { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.w-line small { display: block; font-size: 12px; color: var(--muted); }
+
+.w-ico { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 13px; border: 1px solid var(--w-edge); }
+.w-ico svg { width: 18px; height: 18px; }
+.w-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px; }
+.w-tiles li { display: flex; flex-direction: column; padding: 12px; border-radius: 16px; background: var(--w-tile); min-width: 0; }
+.w-tiles .w-ico { background: var(--w-card); border-color: transparent; margin-bottom: 14px; }
+.w-tile-name { font-size: 13.5px; font-weight: 500; overflow-wrap: anywhere; }
+.w-tiles b { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.w-pay { margin-top: auto; border: 0; border-radius: 10px; min-height: 36px; background: var(--w-btn); font-size: 13px !important; font-weight: 500 !important; }
+.w-tiles b { white-space: nowrap; }
+.w-tiles .small { margin-bottom: 10px; }
+
+.w-cash { background: linear-gradient(170deg, color-mix(in srgb, var(--w-tile) 85%, var(--w-btn)), var(--w-tile)) !important; }
+.w-deck { position: relative; padding-right: 22px; }
+.w-plastic {
+  position: relative; display: flex; flex-direction: column; justify-content: space-between; aspect-ratio: 1.58; padding: 18px; border-radius: 16px; color: #17171a;
+  background: linear-gradient(118deg, transparent 22%, rgba(255, 255, 255, .85) 40%, transparent 56%, rgba(255, 255, 255, .5) 78%, transparent), var(--plate);
+  box-shadow: 0 12px 26px rgba(0, 0, 0, .28); animation: fade-in .3s both;
+}
+.w-plastic.back { position: absolute; inset: 8px 0 8px 40px; aspect-ratio: auto; box-shadow: none; animation: none; }
+.t-uzs-bank { --plate: #b9b9be; }
+.t-uzs-cash { --plate: #e3aed0; }
+.t-usd-bank { --plate: #a9bfd6; }
+.t-usd-cash { --plate: #a8cdb4; }
+.w-plastic-top { display: flex; justify-content: space-between; align-items: flex-start; font-size: 17px; letter-spacing: -.02em; }
+.w-plastic > div:last-child { display: grid; }
+.w-plastic span { font-size: 11.5px; color: #3f3f46; }
+.w-plastic > div:last-child b { font-size: 15px; font-weight: 600; margin-bottom: 6px; }
+.w-plastic > div:last-child b:last-child { margin-bottom: 0; }
+.w-cash-now { display: flex; justify-content: space-between; align-items: flex-end; gap: 8px; margin: 18px 0 12px; }
+.w-arrows { display: flex; margin-right: -8px; }
+.w-arrows button { width: 36px; height: 36px; border: 0; border-radius: 10px; background: none; font-size: 22px; line-height: 1; }
+.w-arrows button:hover { background: var(--w-btn); }
+.w-accounts button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 40px; padding: 0; border: 0; border-top: 1px solid var(--line); background: none; font-size: 13.5px; text-align: left; }
+.w-accounts i { width: 16px; height: 11px; border-radius: 3px; background: var(--plate); }
+.w-accounts b { margin-left: auto; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+.w-cats { margin-top: 16px !important; display: grid; gap: 15px; }
+.w-cats li > div:first-child { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; }
+.w-cats b { font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.wallet .w-cats li { color: inherit; }
+.w-cats small { font-size: 12px; color: var(--muted); }
+.w-segs { display: grid; grid-template-columns: repeat(10, 1fr); gap: 4px; margin: 7px 0 4px; --fillc: var(--w-pink); }
+.w-segs i { height: 5px; border-radius: 3px; background: linear-gradient(90deg, var(--fillc) var(--p), var(--w-track) var(--p)); }
+.w-segs.plain { --fillc: var(--muted); }
+.warn .w-segs { --fillc: #e8b547; }
+.over .w-segs { --fillc: var(--w-out); }
+.w-cats .lim-left.warn { color: color-mix(in srgb, #e8b547 72%, var(--text)); }
+.w-cats .lim-left.over { color: var(--danger); }
+
+.w-filter { display: flex; gap: 7px; margin-bottom: 8px; }
+.w-filter button { border: 0; border-radius: 12px; min-height: 38px; padding: 0 14px; background: var(--w-tile); font-size: 13px; font-weight: 500; }
+.w-filter .on { background: var(--text); color: var(--bg); }
+.w-day { padding: 12px 0 4px; font-size: 12.5px; color: var(--muted); }
+.w-row { display: flex; align-items: center; gap: 11px; width: 100%; padding: 8px 0; border: 0; background: none; text-align: left; }
+.w-row-main { flex: 1; min-width: 0; }
+.w-row-main b, .w-row-main small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.w-row-main b { font-size: 14px; font-weight: 600; }
+.w-row-main small { font-size: 12px; color: var(--muted); }
+.w-row-sum { font-size: 13.5px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.w-x { flex: none; width: 28px; height: 36px; margin-right: -10px; margin-left: -6px; border: 0; background: none; font-size: 11px !important; color: var(--faint) !important; }
+.w-x:hover { color: var(--danger) !important; }
+
+body:has(.wallet) .space-edit { top: -4px; }
+@media (max-width: 480px) {
+  .w-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 14px; }
+  .w-actions .go { grid-column: 1 / -1; flex-direction: row; justify-content: center; height: 50px; border-radius: 15px; background: var(--text); color: var(--bg) !important; font-size: 15px !important; font-weight: 600 !important; }
+  .w-actions .go span { width: auto; height: auto; background: none; }
+}
+/* Telefon: ustunlar yechiladi, tartib muhimlik bo'yicha */
+@media (max-width: 999px) {
+  .wallet-col { display: contents; }
+  .w-cash { order: 1; } .w-limits { order: 2; } .w-tx { order: 3; } .w-planned { order: 4; } .w-debts { order: 5; }
+}
+@media (min-width: 1000px) {
+  .wallet-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }
+  .w-tx { grid-column: 1 / -1; }
+}
+@media (min-width: 1360px) {
+  .wallet-grid { grid-template-columns: minmax(0, 1.28fr) minmax(0, .95fr) minmax(0, 1.12fr); }
+  .w-tx { grid-column: auto; }
+  .w-plastic { aspect-ratio: .92; }
+}

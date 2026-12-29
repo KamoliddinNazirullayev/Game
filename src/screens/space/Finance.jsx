@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { api, haptic, confirmAction } from '../../api.js';
-import { localToday } from '../../format.js';
-import { useSpaces, money, som, changed } from '../../spaces.js';
-import { SpaceHead, Panel, Kpi, EntryList, MoneyForm, CashLines, AmountFields, PERSONAL_EXPENSE } from '../../components/ui.jsx';
+import { localToday, addDaysLocal, shortDate, isoDay } from '../../format.js';
+import { useSpaces, money, som, usd, num, suffix, changed, METHOD_LABEL } from '../../spaces.js';
+import { MoneyForm, AmountFields, monthShort, PERSONAL_EXPENSE } from '../../components/ui.jsx';
+import { IconMoney, entryIcon } from '../../icons.jsx';
 import Sheet from '../../components/Sheet.jsx';
 import { saveSetting } from '../SpacePage.jsx';
 
@@ -33,6 +34,8 @@ export function expLimits(space) {
 const limitTone = (spent, limit) => (spent > limit ? 'over' : spent >= limit * 0.8 ? 'warn' : '');
 
 const amt = (v, currency) => (currency === 'uzs' ? som(v) : money(v));
+/** Hisobdagi yoki yozuvdagi asl summa: dollar so'mga aylantirilmaydi. */
+const amtExact = (v, currency) => (currency === 'uzs' ? som(v).replace('-', '\u2212') : usd(v));
 
 export default function Finance({ space }) {
   const spaces = useSpaces() || [];
@@ -65,7 +68,6 @@ export default function Finance({ space }) {
   const out = v.expense + v.transfer_out;
   const openDebts = debts.filter((x) => debtLeft(x) > 0.004);
   const closedDebts = debts.length - openDebts.length;
-  const owe = openDebts.filter((x) => x.direction === 'owe');
   const cats = v.by_category || [];
   const catMax = Math.max(1, ...cats.map((c) => c.amount));
   // Limitlar so'mda: faqat so'm ko'rinishida solishtiriladi
@@ -82,84 +84,99 @@ export default function Finance({ space }) {
   const hasOpening = space.settings?.opening_uzs != null || space.settings?.opening_balance != null;
   const free = u && hasOpening && limited.length ? v.balance - plannedSum - limitLeft : null;
 
+  const month = localToday().slice(0, 7);
+  const flow = inc + v.expense;
+  const opening = Number(u ? space.settings?.opening_uzs : space.settings?.opening_balance) || 0;
+
   return (
-    <>
-      <SpaceHead space={space} sub="shaxsiy hamyon" right={
-        <button className="head-goal" onClick={() => setSheet({ t: 'opening' })}>
-          <p className="head-num big">{d ? fmt(v.balance) : '—'}</p><p className="muted small">qoldiq ›</p>
-        </button>
-      } />
-      <div className="kpis">
-        <Kpi label="Kirim · bu oy" value={short(inc, { sign: true })} tone="pos" sub={v.transfer_in ? `${fmt(v.transfer_in)} loyihalardan` : 'maosh, dividend, boshqa'} />
-        <Kpi label="Xarajat · bu oy" value={short(-v.expense)} sub={cats[0] ? `ko'pi: ${cats[0].category}` : 'hali yozilmagan'} />
-        {free !== null
-          ? <Kpi label="Erkin pul" value={short(free)} tone={free < 0 ? 'neg' : ''} sub="qoldiq − to'lovlar − limit qoldig'i" />
-          : <Kpi label="Oy natijasi" value={short(inc - out, { sign: true })} sub={v.transfer_out ? `${fmt(v.transfer_out)} loyihalarga o'tdi` : 'kirim − chiqim'} />}
-        <Kpi label="Qarzim" value={owe.length ? owe.map((x) => (x.currency === 'uzs' && debtLeft(x) >= 1e6 ? `${(debtLeft(x) / 1e6).toFixed(1).replace('.', ',').replace(',0', '')} mln` : amt(debtLeft(x), x.currency))).join(' · ') : '0'} sub={owe.length ? `${owe.length} ta qarz` : 'qarz yo\u2018q'} />
-      </div>
-      <div className="row gap fin-actions">
-        <button className="btn" onClick={() => setSheet({ t: 'expense' })}>− Xarajat</button>
-        <button className="btn ghost" onClick={() => setSheet({ t: 'income' })}>+ Kirim</button>
-        <button className="btn ghost" onClick={() => setSheet({ t: 'transfer', dir: 'out' })}>↗ Loyihaga</button>
-        <button className="btn ghost" onClick={() => setSheet({ t: 'transfer', dir: 'in' })}>↙ Loyihadan</button>
-      </div>
-      <div className="hub-grid">
-        <div className="hub-col">
-          <Panel title="Bu oy pul nimaga ketdi" right={<button className="link-btn" onClick={() => setSheet({ t: 'types' })}>turlar va limitlar</button>}>
-            {rows.length ? (
-              <ul className="cat-bars">
-                {rows.map((c) => {
-                  const tone = c.limit ? limitTone(c.amount, c.limit) : '';
-                  return (
-                    <li key={c.category} className={tone}>
-                      <span className="grow">{c.category}<span className="muted small"> · {c.n} ta</span>
-                        {c.limit && <span className={`small lim-left ${tone}`}> · {c.amount > c.limit ? `${fmt(c.amount - c.limit)} oshdi` : `${fmt(c.limit - c.amount)} qoldi`}</span>}
-                      </span>
-                      <b>{fmt(c.amount)}{c.limit && <span className="muted small"> / {fmt(c.limit)}</span>}</b>
-                      <i style={{ width: `${Math.min(100, Math.round((c.amount / (c.limit || catMax)) * 100))}%` }} />
-                    </li>
-                  );
-                })}
+    <div className="wallet">
+      <header className="wallet-head"><h1>{space.name}</h1><span className="muted small">shaxsiy hamyon</span></header>
+      <div className="wallet-grid">
+        <div className="wallet-col">
+          <section className="card w-balance">
+            <div className="w-top"><h2>Qoldiq</h2><button className="w-dots" onClick={() => setSheet({ t: 'opening' })} aria-label="Qoldiq va valyuta sozlamasi" title="Qoldiq va valyuta">⋮</button></div>
+            <p className={`w-sum xl ${d && v.balance < 0 ? 'neg' : ''}`}>{d ? <Sum v={v.balance} uzs={!!u} /> : '—'}</p>
+            <div className="w-actions">
+              {[['in', 'Kirim', { t: 'income' }], ['out', 'Loyihaga', { t: 'transfer', dir: 'out' }], ['swap', 'Loyihadan', { t: 'transfer', dir: 'in' }], ['debt', 'Qarz', { t: 'debt' }]].map(([icon, label, to]) => (
+                <button key={label} onClick={() => setSheet(to)}><span><IconMoney name={icon} /></span>{label}</button>
+              ))}
+              <button className="go" onClick={() => setSheet({ t: 'expense' })}><span><IconMoney name="minus" /></span>Xarajat</button>
+            </div>
+          </section>
+          <section className="card w-flow">
+            <div className="w-top"><h2>Kirim va xarajat</h2><span className="muted small">{monthShort(month)}</span></div>
+            <div className="w-flowbar" aria-hidden="true">
+              {inc > 0 && <i className="in" style={{ flexGrow: inc / flow }} />}
+              {v.expense > 0 && <i className="out" style={{ flexGrow: v.expense / flow }} />}
+            </div>
+            <div className="w-pair">
+              <div><b className="pos">{short(inc, { sign: true })}</b><span>Kirim</span></div>
+              <div><b>{short(-v.expense)}</b><span>Xarajat</span></div>
+            </div>
+            {v.transfer_in > 0 && <div className="w-line"><span>Kirimning loyihalardan kelgani</span><b>{fmt(v.transfer_in)}</b></div>}
+            {v.transfer_out > 0 && <div className="w-line"><span>Loyihalarga o'tkazilgan</span><b>{fmt(v.transfer_out)}</b></div>}
+            {free !== null
+              ? <div className="w-line"><span>Erkin pul<small>qoldiq − to'lovlar − limit qoldig'i</small></span><b className={free < 0 ? 'neg' : ''}>{fmt(free)}</b></div>
+              : <div className="w-line"><span>Oy natijasi</span><b className={inc - out < 0 ? 'neg' : ''}>{fmt(inc - out, { sign: true })}</b></div>}
+          </section>
+          <section className="card w-planned">
+            <div className="w-top"><h2>To'lanishi kerak</h2><button className="link-btn" onClick={() => setSheet({ t: 'plan' })}>+ to'lov</button></div>
+            {planned.length ? (
+              <ul className="w-tiles">
+                {planned.map((p) => (
+                  <li key={p.id}>
+                    <span className="w-ico"><IconMoney name={entryIcon({ kind: 'expense', category: p.category })} /></span>
+                    <span className="w-tile-name">{p.title}</span>
+                    <b>{p.amount_orig ? amt(p.amount_orig, p.currency) : 'summa yo\u2018q'}</b>
+                    <span className="muted small">{p.due_day ? dayLabel(p.due_day) : 'muddatsiz'}</span>
+                    <button className="w-pay" onClick={() => setSheet({ t: 'expense', plan: p })}>To'landi</button>
+                  </li>
+                ))}
               </ul>
-            ) : <p className="muted small">Bu oy xarajat yozilmagan. "− Xarajat" bilan summa va turini yozing.</p>}
-            {v.expense > 0 && <p className="muted small">Jami: {fmt(v.expense)}{limited.length ? ` · limitlardan ${fmt(limitLeft)} qoldi` : ''}</p>}
-            {!u && Object.keys(expLimits(space)).length > 0 && <p className="muted small">Limitlar so'mda: ko'rish uchun "qoldiq"da so'mni tanlang.</p>}
-          </Panel>
-          <Panel title="Oxirgi yozuvlar">
-            {d?.entries?.length ? <EntryList entries={d.entries.slice(0, 12)} onChanged={reload} /> : <p className="muted small">Hali yozuv yo'q.</p>}
-          </Panel>
-        </div>
-        <div className="hub-col side">
-          <Panel title="Kassa" right="naqd va naqdsiz">
-            <CashLines cash={d?.cash} />
-          </Panel>
-          <Panel title="Qarzlar" right={<button className="link-btn" onClick={() => setSheet({ t: 'debt' })}>+ qarz</button>}>
+            ) : <p className="muted small">Kelgusi to'lovlarni shu yerga yozing: to'langanda bir bosishda xarajatga o'tadi.</p>}
+          </section>
+          <section className="card w-debts">
+            <div className="w-top"><h2>Qarzlar</h2><button className="link-btn" onClick={() => setSheet({ t: 'debt' })}>+ qarz</button></div>
             {openDebts.length ? (
-              <ul className="item-list">
+              <ul className="w-rows">
                 {openDebts.map((x) => (
-                  <li key={x.id} className="click" onClick={() => setSheet({ t: 'debtMove', debt: x })}>
-                    <span className="grow">{x.person}<span className="muted small"> · {x.direction === 'owe' ? 'men qarzdorman' : 'menga qaytaradi'}</span></span>
-                    <b className={x.direction === 'owe' ? 'neg' : ''}>{amt(debtLeft(x), x.currency)}</b>
+                  <li key={x.id}>
+                    <button className="w-row" onClick={() => setSheet({ t: 'debtMove', debt: x })}>
+                      <span className="w-ico"><IconMoney name={x.direction === 'owe' ? 'out' : 'in'} /></span>
+                      <span className="w-row-main"><b>{x.person}</b><small>{x.direction === 'owe' ? 'men qarzdorman' : 'menga qaytaradi'}</small></span>
+                      <span className={`w-row-sum ${x.direction === 'owe' ? 'neg' : ''}`}>{amt(debtLeft(x), x.currency)}</span>
+                    </button>
                   </li>
                 ))}
               </ul>
             ) : <p className="muted small">Ochiq qarz yo'q. Qarz olish va qaytarish kirim/xarajatga qo'shilmaydi.</p>}
             {closedDebts > 0 && <p className="muted small">Yopilgan: {closedDebts}</p>}
-          </Panel>
-          <Panel title="To'lanishi kerak" right={<button className="link-btn" onClick={() => setSheet({ t: 'plan' })}>+ to'lov</button>}>
-            {planned.length ? (
-              <ul className="item-list">
-                {planned.map((p) => (
-                  <li key={p.id}>
-                    <span className="grow">{p.title}{p.due_day && <span className="muted small"> · {String(p.due_day).slice(5, 10).split('-').reverse().join('.')}</span>}</span>
-                    {p.amount_orig && <span className="muted">{amt(p.amount_orig, p.currency)}</span>}
-                    <button className="pill pay-btn" onClick={() => setSheet({ t: 'expense', plan: p })}>to'landi</button>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="muted small">Kelgusi to'lovlarni shu yerga yozing: to'langanda bir bosishda xarajatga o'tadi.</p>}
-          </Panel>
+          </section>
         </div>
+        <div className="wallet-col">
+          <CashCards cash={d?.cash} opening={opening ? fmt(opening) : ''} />
+          <section className="card w-limits">
+            <div className="w-top"><h2>Bu oy pul nimaga ketdi</h2><button className="link-btn" onClick={() => setSheet({ t: 'types' })}>limitlar</button></div>
+            <p className="w-sum lg"><Sum v={v.expense} uzs={!!u} /></p>
+            {limited.length > 0 && <p className="muted small w-under">limitlardan {fmt(limitLeft)} qoldi</p>}
+            {rows.length ? (
+              <ul className="w-cats">
+                {rows.map((c) => {
+                  const tone = c.limit ? limitTone(c.amount, c.limit) : '';
+                  return (
+                    <li key={c.category} className={tone}>
+                      <div><span>{c.category} <small>{c.n} ta</small></span><b>{fmt(c.amount)}</b></div>
+                      <Segments share={c.amount / (c.limit || catMax)} plain={!c.limit} />
+                      {c.limit && <small className={`lim-left ${tone}`}>{c.amount > c.limit ? `limitdan ${fmt(c.amount - c.limit)} oshdi` : `${fmt(c.limit)} dan ${fmt(c.limit - c.amount)} qoldi`}</small>}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p className="muted small">Bu oy xarajat yozilmagan. "Xarajat" tugmasi bilan summa va turini yozing.</p>}
+            {!u && Object.keys(expLimits(space)).length > 0 && <p className="muted small">Limitlar so'mda: ko'rish uchun qoldiq sozlamasida so'mni tanlang.</p>}
+          </section>
+        </div>
+        <Transactions entries={d?.entries} onChanged={reload} />
       </div>
       {sheet?.t === 'types' && <TypesForm space={space} onClose={() => setSheet(null)} />}
       {sheet?.t === 'expense' && <QuickExpense space={space} rate={d?.rate} plan={sheet.plan} types={types} limits={limits} spentBy={spentBy} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
@@ -169,7 +186,108 @@ export default function Finance({ space }) {
       {sheet?.t === 'debt' && <DebtForm space={space} rate={d?.rate} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
       {sheet?.t === 'debtMove' && <DebtMove space={space} debt={sheet.debt} rate={d?.rate} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
       {sheet?.t === 'plan' && <PlanForm space={space} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); load(); }} />}
-    </>
+    </div>
+  );
+}
+
+/** Katta summa: raqam yirik, valyuta belgisi kichik va xira. */
+function Sum({ v, uzs }) {
+  const n = `${v < 0 ? '\u2212' : ''}${num(Math.abs(v))}`;
+  return uzs ? <>{n} <small>so'm</small></> : <><small>$</small>{n}</>;
+}
+
+/** 10 bo'lakli chiziq: limit bo'lsa limitdan, bo'lmasa eng katta turga nisbatan ulush. */
+function Segments({ share, plain }) {
+  const full = Math.min(1, share) * 10;
+  return <div className={`w-segs ${plain ? 'plain' : ''}`} aria-hidden="true">{Array.from({ length: 10 }, (_, i) => <i key={i} style={{ '--p': `${Math.round(Math.max(0, Math.min(1, full - i)) * 100)}%` }} />)}</div>;
+}
+
+function dayLabel(iso) {
+  const day = isoDay(iso);
+  const today = localToday();
+  if (day === today) return 'Bugun';
+  if (day === addDaysLocal(today, -1)) return 'Kecha';
+  if (day === addDaysLocal(today, 1)) return 'Ertaga';
+  return shortDate(day);
+}
+
+const accountName = (c) => `${c.method === 'cash' ? 'Naqd' : 'Naqdsiz'} ${c.currency === 'uzs' ? "so'm" : 'dollar'}`;
+
+/** Kassa karta ko'rinishida: tanlangan hisob oldinda, qolganlari pastda ro'yxatda. */
+function CashCards({ cash, opening }) {
+  const [i, setI] = useState(0);
+  if (!cash?.length) return <section className="card w-cash"><div className="w-top"><h2>Kassa</h2></div><p className="muted small">Hali pul yozuvi yo'q.</p></section>;
+  const at = Math.min(i, cash.length - 1);
+  const c = cash[at];
+  const go = (k) => { setI((at + k + cash.length) % cash.length); haptic(); };
+  const tone = (x) => `t-${x.currency}-${x.method}`;
+  return (
+    <section className="card w-cash">
+      <div className="w-deck">
+        {cash.length > 1 && <div className={`w-plastic back ${tone(cash[(at + 1) % cash.length])}`} aria-hidden="true" />}
+        <div key={at} className={`w-plastic ${tone(c)}`} aria-hidden="true">
+          <div className="w-plastic-top"><b>Life OS</b>{c.method === 'bank' && <svg width="34" height="26" viewBox="0 0 34 26" fill="none" stroke="currentColor"><rect x=".5" y=".5" width="33" height="25" rx="5" /><path d="M12 .5v25M22 .5v25M0 9h12M0 17h12M22 9h12M22 17h12" /></svg>}</div>
+          <div><span>Hisob</span><b>{c.method === 'cash' ? 'Naqd pul' : 'Naqdsiz'}</b><span>Valyuta</span><b>{c.currency === 'uzs' ? "So'm" : 'Dollar'}</b></div>
+        </div>
+      </div>
+      <div className="w-cash-now">
+        <div><p className="muted small">{accountName(c)}</p><p className={`w-sum lg ${c.balance < 0 ? 'neg' : ''}`}><Sum v={c.balance} uzs={c.currency === 'uzs'} /></p></div>
+        {cash.length > 1 && <div className="w-arrows"><button onClick={() => go(-1)} aria-label="Oldingi hisob">‹</button><button onClick={() => go(1)} aria-label="Keyingi hisob">›</button></div>}
+      </div>
+      {cash.length > 1 && (
+        <ul className="w-accounts">
+          {cash.map((x, k) => k !== at && (
+            <li key={accountName(x)}><button onClick={() => { setI(k); haptic(); }}><i className={tone(x)} />{accountName(x)}<b className={x.balance < 0 ? 'neg' : ''}>{amtExact(x.balance, x.currency)}</b></button></li>
+          ))}
+        </ul>
+      )}
+      {opening && <p className="muted small">Boshlang'ich qoldiq ({opening}) hisoblarga bo'linmagan.</p>}
+    </section>
+  );
+}
+
+const PLUS = ['income', 'transfer_in', 'debt_in'];
+const KIND_TITLE = { income: 'Kirim', expense: 'Xarajat', transfer_in: "O'tkazma", transfer_out: "O'tkazma", debt_in: 'Qarz: pul keldi', debt_out: 'Qarz: pul ketdi' };
+const PAGE = 9;
+
+/** Bu oyning yozuvlari: kunlar bo'yicha, kirim/chiqim filtri bilan. */
+function Transactions({ entries, onChanged }) {
+  const [filter, setFilter] = useState('all');
+  const [all, setAll] = useState(false);
+  const list = (entries || []).filter((e) => filter === 'all' || PLUS.includes(e.kind) === (filter === 'in'));
+  const shown = all ? list : list.slice(0, PAGE);
+  async function remove(e) {
+    if (!(await confirmAction("Yozuv bekor qilinsinmi? O'tkazma bo'lsa, ikkala tomoni ham."))) return;
+    await api(`money/${e.id}`, { method: 'DELETE' });
+    onChanged();
+  }
+  return (
+    <section className="card w-tx">
+      <div className="w-top"><h2>Yozuvlar</h2>{list.length > PAGE && <button className="link-btn" onClick={() => setAll(!all)}>{all ? 'kamroq' : `hammasi (${list.length})`}</button>}</div>
+      <div className="w-filter" role="group" aria-label="Yozuvlar filtri">
+        {[['all', 'Hammasi'], ['in', 'Kirim'], ['out', 'Chiqim']].map(([k, l]) => <button key={k} className={filter === k ? 'on' : ''} aria-pressed={filter === k} onClick={() => setFilter(k)}>{l}</button>)}
+      </div>
+      {entries && !list.length && <p className="muted small">Bu oy yozuv yo'q.</p>}
+      <ul className="w-rows">
+        {shown.map((e, i) => {
+          const plus = PLUS.includes(e.kind);
+          const peer = e.peer_space_name ? suffix(e.peer_space_name, plus ? 'dan' : 'ga') : '';
+          const title = e.note || e.category || KIND_TITLE[e.kind];
+          const sub = [peer, e.note && e.category, METHOD_LABEL[e.method] || 'naqdsiz', e.currency === 'uzs' && `≈ ${usd(e.amount)}`].filter(Boolean).join(' · ');
+          return (
+            <Fragment key={e.id}>
+              {(i === 0 || isoDay(shown[i - 1].day) !== isoDay(e.day)) && <li className="w-day">{dayLabel(e.day)}</li>}
+              <li className="w-row">
+                <span className="w-ico"><IconMoney name={entryIcon(e)} /></span>
+                <span className="w-row-main"><b>{title}</b><small>{sub}</small></span>
+                <span className={`w-row-sum ${plus ? 'pos' : ''}`}>{plus ? '+' : '\u2212'}{amtExact(e.amount_orig ?? e.amount, e.currency)}</span>
+                <button className="w-x" onClick={() => remove(e)} aria-label={`Bekor qilish: ${title}`}>✕</button>
+              </li>
+            </Fragment>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 
