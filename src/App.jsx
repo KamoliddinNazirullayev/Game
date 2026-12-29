@@ -37,6 +37,10 @@ const ALIAS = { tasks: 'all', upcoming: 'all' };
 // Menyuda qaysi qator belgilanadi
 const PARENT = { metrics: 'settings', areas: 'settings', habits: 's/habits', review: 'today', goals: 's/goals' };
 
+// Kompyuterda menyu yig'ilganmi: shu brauzerda eslab qolinadi
+const RAIL_KEY = 'lifeos:menu-rail';
+const savedRail = () => { try { return localStorage.getItem(RAIL_KEY) === '1'; } catch { return false; } };
+
 function currentRoute() {
   let [key, param, sub] = window.location.hash.replace(/^#\/?/, '').split('/');
   key = ALIAS[key] || key;
@@ -49,6 +53,7 @@ export default function App() {
   const [areas, setAreas] = useState(null);
   const [version, setVersion] = useState(0);
   const [menu, setMenu] = useState(false);
+  const [rail, setRail] = useState(savedRail);
 
   useEffect(() => {
     const onHash = () => {
@@ -63,6 +68,12 @@ export default function App() {
 
   useEffect(() => { checkSession(); }, []);
   useEffect(() => { if (auth.state === 'in') { reloadAreas(); refreshTimer(); reloadSpaces(); } }, [auth.state]);
+
+  function toggleRail() {
+    const next = !rail;
+    setRail(next);
+    try { localStorage.setItem(RAIL_KEY, next ? '1' : '0'); } catch { /* xotira yopiq bo'lsa, faqat shu safar */ }
+  }
 
   function reloadAreas() {
     return api('areas').then((d) => setAreas(d.areas)).catch(() => {});
@@ -84,8 +95,8 @@ export default function App() {
 
   const active = route.key === 's' ? `s/${route.param}` : (route.key === 'goals' && route.param ? 's/goals' : PARENT[route.key] || route.key);
   return (
-    <div className="layout">
-      <Sidebar active={active} open={menu} onClose={() => setMenu(false)} />
+    <div className={`layout ${rail ? 'rail' : ''}`}>
+      <Sidebar active={active} open={menu} onClose={() => setMenu(false)} rail={rail} onToggleRail={toggleRail} />
       <div className="topbar">
         <button className="icon-btn menu-btn" onClick={() => setMenu(true)} aria-label="Menyuni ochish" aria-expanded={menu}>☰</button>
         <span className="topbar-title">Life OS</span>
