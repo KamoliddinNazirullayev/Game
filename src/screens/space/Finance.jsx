@@ -201,7 +201,7 @@ export default function Finance({ space }) {
             {!u && Object.keys(expLimits(space)).length > 0 && <p className="muted small">Limitlar so'mda: ko'rish uchun qoldiq sozlamasida so'mni tanlang.</p>}
           </section>
         </div>
-        <Transactions entries={d?.entries} onChanged={reload} />
+        <Transactions entries={d?.entries} onEdit={(entry) => setSheet({ t: 'entry', entry })} />
       </div>
       {sheet?.t === 'types' && <TypesForm space={space} onClose={() => setSheet(null)} />}
       {sheet?.t === 'expense' && <QuickExpense space={space} rate={d?.rate} plan={sheet.plan} types={types} limits={limits} spentBy={spentBy} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
@@ -210,6 +210,7 @@ export default function Finance({ space }) {
       {sheet?.t === 'opening' && <OpeningForm space={space} onClose={() => { setSheet(null); load(); }} />}
       {sheet?.t === 'debt' && <DebtForm space={space} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
       {sheet?.t === 'debtMove' && <DebtMove space={space} debt={sheet.debt} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
+      {sheet?.t === 'entry' && <EntryForm entry={sheet.entry} expenseTypes={types} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); reload(); }} />}
       {sheet?.t === 'plan' && <PlanForm space={space} plan={sheet.plan} onClose={() => setSheet(null)} onSaved={() => { setSheet(null); load(); }} />}
     </div>
   );
@@ -336,16 +337,11 @@ const KIND_TITLE = { income: 'Kirim', expense: 'Xarajat', transfer_in: "O'tkazma
 const PAGE = 9;
 
 /** Bu oyning yozuvlari: kunlar bo'yicha, kirim/chiqim filtri bilan. */
-function Transactions({ entries, onChanged }) {
+function Transactions({ entries, onEdit }) {
   const [filter, setFilter] = useState('all');
   const [all, setAll] = useState(false);
   const list = (entries || []).filter((e) => filter === 'all' || PLUS.includes(e.kind) === (filter === 'in'));
   const shown = all ? list : list.slice(0, PAGE);
-  async function remove(e) {
-    if (!(await confirmAction("Yozuv bekor qilinsinmi? O'tkazma bo'lsa, ikkala tomoni ham."))) return;
-    await api(`money/${e.id}`, { method: 'DELETE' });
-    onChanged();
-  }
   return (
     <section className="card w-tx">
       <div className="w-top"><h2>Yozuvlar</h2>{list.length > PAGE && <button className="link-btn" onClick={() => setAll(!all)}>{all ? 'kamroq' : `hammasi (${list.length})`}</button>}</div>
@@ -366,13 +362,80 @@ function Transactions({ entries, onChanged }) {
                 <span className="w-ico"><IconMoney name={entryIcon(e)} /></span>
                 <span className="w-row-main"><b>{title}</b><small>{sub}</small></span>
                 <span className={`w-row-sum ${plus ? 'pos' : ''}`}>{plus ? '+' : '\u2212'}{amtExact(e.amount_orig ?? e.amount, e.currency)}</span>
-                <button className="w-x" onClick={() => remove(e)} aria-label={`Bekor qilish: ${title}`}>✕</button>
+                <button className="w-x" onClick={() => onEdit(e)} aria-label={`Tahrirlash: ${title}`} title="Tahrirlash">✎</button>
               </li>
             </Fragment>
           );
         })}
       </ul>
     </section>
+  );
+}
+
+const INCOME_TYPES = ['Maosh', 'Dividend', 'Boshqa'];
+
+/** Yozuvni tahrirlash yoki o'chirish. O'tkazmada ikkala tomon birga o'zgaradi, qarzda valyuta qarznikicha qoladi. */
+function EntryForm({ entry, expenseTypes, onClose, onSaved }) {
+  const plain = entry.kind === 'income' || entry.kind === 'expense';
+  const transfer = entry.kind.startsWith('transfer');
+  const debt = entry.kind.startsWith('debt');
+  const [f, setF] = useState({
+    kind: entry.kind, amount: String(Number(entry.amount_orig ?? entry.amount)), currency: entry.currency, method: entry.method,
+    category: entry.category || '', note: entry.note || '', day: isoDay(entry.day),
+  });
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const base = f.kind === 'income' ? INCOME_TYPES : expenseTypes;
+  const cats = f.category && !base.includes(f.category) ? [f.category, ...base] : base;
+  const run = async (opts) => {
+    setError('');
+    setBusy(true);
+    try {
+      await api(`money/${entry.id}`, opts);
+      haptic();
+      onSaved();
+    } catch (err) { setError(err.message); setBusy(false); }
+  };
+  function save(e) {
+    e.preventDefault();
+    const { kind, category, currency, ...rest } = f;
+    run({ method: 'PATCH', body: { ...rest, ...(plain && { kind, category }), ...(!debt && { currency }) } });
+  }
+  async function remove() {
+    if (await confirmAction(transfer ? "O'tkazma o'chirilsinmi? Loyihadagi yozuvi ham o'chadi." : "Yozuv o'chirilsinmi?")) run({ method: 'DELETE' });
+  }
+  return (
+    <Sheet title={plain ? 'Yozuvni tahrirlash' : transfer ? "O'tkazmani tahrirlash" : 'Qarz yozuvini tahrirlash'} onClose={onClose}>
+      <form onSubmit={save}>
+        {plain && !entry.client_id && (
+          <div className="seg wide-seg" role="group" aria-label="Yozuv turi">
+            {[['income', 'Kirim'], ['expense', 'Xarajat']].map(([k, l]) => <button type="button" key={k} className={f.kind === k ? 'on' : ''} onClick={() => f.kind !== k && setF({ ...f, kind: k, category: k === entry.kind ? entry.category || '' : '' })}>{l}</button>)}
+          </div>
+        )}
+        {debt ? (
+          <>
+            <label className="field"><span>Summa ({f.currency === 'uzs' ? "so'm" : '$'})</span><input inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value.replace(/\s/g, '') })} required autoFocus /></label>
+            <div className="seg" role="group" aria-label="Usul">
+              {[['cash', 'Naqd'], ['bank', 'Karta']].map(([k, l]) => <button type="button" key={k} className={f.method === k ? 'on' : ''} onClick={() => setF({ ...f, method: k })}>{l}</button>)}
+            </div>
+          </>
+        ) : <AmountFields f={f} setF={setF} />}
+        {plain && (
+          <div className="chips">
+            {cats.map((c) => <button type="button" key={c} className={`chip ${f.category === c ? 'on' : ''}`} onClick={() => setF({ ...f, category: f.category === c ? '' : c })}>{c}</button>)}
+          </div>
+        )}
+        <div className="field-row">
+          <label className="field"><span>Izoh</span><input value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} maxLength={300} /></label>
+          <label className="field"><span>Sana</span><input type="date" value={f.day} onChange={(e) => setF({ ...f, day: e.target.value })} required /></label>
+        </div>
+        {transfer && <p className="muted small">{entry.peer_space_name || 'Loyiha'} tomondagi yozuv ham birga o'zgaradi.</p>}
+        {debt && <p className="muted small">Qarz qoldig'i ham shunga qarab qayta hisoblanadi.</p>}
+        {error && <p className="error">{error}</p>}
+        <button className="btn wide" disabled={busy}>Saqlash</button>
+        <button type="button" className="link-btn small danger" onClick={remove} disabled={busy}>Yozuvni o'chirish</button>
+      </form>
+    </Sheet>
   );
 }
 

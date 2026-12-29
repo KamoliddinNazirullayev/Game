@@ -573,5 +573,27 @@ export async function money(req, res, [idPart]) {
     await query('UPDATE lifeos.money_entries SET voided_at = now() WHERE (id = $1 OR peer_id = $1) AND voided_at IS NULL', [id]);
     return res.status(200).json({ ok: true });
   }
+  if (req.method === 'PATCH') {
+    const [cur] = await query('SELECT *, day::text AS day FROM lifeos.money_entries WHERE id = $1 AND voided_at IS NULL', [id]);
+    if (!cur) throw new HttpError(404, 'Yozuv topilmadi');
+    const plain = ['income', 'expense'].includes(cur.kind);
+    // Kirim ↔ xarajat almashishi faqat mijozga bog'lanmagan oddiy yozuvda
+    const kind = plain && !cur.client_id && 'kind' in body ? oneOf(body.kind, ['income', 'expense']) : cur.kind;
+    const when = isoDate(body.day, { required: false }) || cur.day;
+    const currency = cur.debt_id ? cur.currency : oneOf(body.currency, CURRENCIES, cur.currency);
+    // Sana va valyuta o'zgarmasa, yozuvning o'z kursi qoladi
+    const rate = currency === cur.currency && when === cur.day ? cur.rate : null;
+    const a = await readAmount({ amount: body.amount ?? cur.amount_orig ?? cur.amount, currency, method: body.method || cur.method, rate }, when, day);
+    const note = 'note' in body ? text(body.note, { max: 300, required: false }) : cur.note;
+    const category = plain && 'category' in body ? text(body.category, { max: 60, required: false }) : cur.category;
+    // Bitta so'rov: o'tkazmaning ikkala tomoni birga yangilanadi. Tur va kategoriya o'tkazmada o'zgarmaydi.
+    await query(
+      `UPDATE lifeos.money_entries SET day = $2, amount = $3, amount_orig = $4, currency = $5, method = $6, rate = $7, note = $8,
+         kind = CASE WHEN id = $1 THEN $9 ELSE kind END, category = CASE WHEN id = $1 THEN $10 ELSE category END
+       WHERE (id = $1 OR peer_id = $1) AND voided_at IS NULL`,
+      [id, when, a.usd, a.orig, a.currency, a.method, a.rate, note, kind, category],
+    );
+    return res.status(200).json({ ok: true });
+  }
   throw new HttpError(405, "Usul qo'llab-quvvatlanmaydi");
 }

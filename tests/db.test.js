@@ -1081,6 +1081,44 @@ test('DB', { skip }, async (t) => {
     assert.ok(Math.abs(page.balance - b.usd.balance) < 0.01);
   });
 
+  await t.test("pul yozuvini tahrirlash: oddiy yozuv, o'tkazmaning ikkala tomoni, qarz qoldig'i", async () => {
+    const h = cookie();
+    const spaces = (await call('spaces', { headers: h })).body.spaces;
+    const fin = spaces.find((s) => s.kind === 'finance');
+    const ad = spaces.find((s) => s.key === 'adpulce');
+    const post = async (path, body) => { const r = await call(path, { method: 'POST', headers: h, body }); assert.equal(r.statusCode, 201); return r.body; };
+    const patch = (id, body) => call(`money/${id}`, { method: 'PATCH', headers: h, body });
+    const row = async (id) => (await query('SELECT *, day::text AS day, amount::float AS usd, amount_orig::float AS orig, rate::float AS r FROM lifeos.money_entries WHERE id = $1', [id]))[0];
+
+    const { id } = await post('money', { space_id: fin.id, kind: 'expense', amount: 125000, currency: 'uzs', rate: 12500, category: 'Ovqat', note: 'Tushlik' });
+    assert.equal((await patch(id, { amount: 250000, category: 'Oila' })).statusCode, 200);
+    let e = await row(id);
+    assert.deepEqual([e.orig, e.usd, e.r, e.category, e.note, e.kind], [250000, 20, 12500, 'Oila', 'Tushlik', 'expense'], "yuborilmagan maydon va kurs o'zgarmaydi");
+    await patch(id, { kind: 'income', category: 'Boshqa', currency: 'usd', amount: 10, method: 'cash', day: '2026-01-05', note: '' });
+    e = await row(id);
+    assert.deepEqual([e.kind, e.currency, e.usd, e.r, e.method, e.day, e.note], ['income', 'usd', 10, null, 'cash', '2026-01-05', null]);
+    assert.equal((await patch(id, { amount: 0 })).statusCode, 400);
+    assert.equal((await patch(id, { kind: 'transfer_in' })).statusCode, 400);
+
+    await post('money/transfer', { from_space_id: ad.id, to_space_id: fin.id, amount: 1000000, currency: 'uzs', rate: 12500, note: 'ulush' });
+    const [tin] = await query("SELECT id, peer_id FROM lifeos.money_entries WHERE kind = 'transfer_in' AND space_id = $1 ORDER BY id DESC LIMIT 1", [fin.id]);
+    await patch(tin.id, { amount: 1500000, kind: 'expense', category: 'Ovqat', note: 'yanvar' });
+    const [x, y] = [await row(tin.id), await row(tin.peer_id)];
+    assert.deepEqual([x.kind, y.kind], ['transfer_in', 'transfer_out'], "o'tkazma turi o'zgarmaydi");
+    for (const k of ['orig', 'usd', 'day', 'note', 'method', 'category']) assert.equal(x[k], y[k], k);
+    assert.deepEqual([x.orig, x.note, x.category], [1500000, 'yanvar', "O'tkazma"]);
+
+    const debt = (await post('debts', { space_id: fin.id, person: 'Tahrir', direction: 'owe', currency: 'uzs' })).item;
+    const mv = await post('money', { space_id: fin.id, kind: 'debt_in', debt_id: debt.id, amount: 500000, rate: 12500 });
+    await patch(mv.id, { amount: 700000, currency: 'usd' });
+    assert.equal((await row(mv.id)).currency, 'uzs', 'qarz valyutasi saqlanadi');
+    const d = (await call('debts', { headers: h, query: { space_id: String(fin.id) } })).body.debts.find((q) => q.id === debt.id);
+    assert.equal(d.moved, 700000);
+
+    await call(`money/${id}`, { method: 'DELETE', headers: h });
+    assert.equal((await patch(id, { amount: 5 })).statusCode, 404, "o'chirilgan yozuv tahrirlanmaydi");
+  });
+
   await t.test("namoz: boshlang'ich qazo, o'qilmagan qo'shiladi, qazo ayiriladi, belgilanmagan kun qarz emas", async () => {
     const h = cookie();
     const sp = (await call('spaces', { headers: h })).body.spaces.find((s) => s.kind === 'prayer');
