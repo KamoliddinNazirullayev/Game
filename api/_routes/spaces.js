@@ -3,6 +3,7 @@ import { query, transaction } from '../_lib/db.js';
 import { today } from '../_lib/time.js';
 import { getSettings } from './settings.js';
 import { officialRate } from '../_lib/rate.js';
+import { notClosed } from '../_lib/closed.js';
 
 // Bo'limlar (spaces): chap menyudagi Ish · Hayot · Baza guruhlari. Har biri o'z shabloniga (kind) ega.
 export const GROUPS = ['ish', 'hayot', 'baza'];
@@ -53,7 +54,7 @@ export default async function spaces(req, res, [idPart, action]) {
   if (!idPart) {
     if (req.method === 'GET') {
       const [totals] = await query(
-        `SELECT COUNT(*)::int AS open, COUNT(*) FILTER (WHERE t.status = 'in_progress' OR t.due_date <= $1)::int AS today FROM lifeos.tasks t WHERE ${OPEN}`,
+        `SELECT COUNT(*)::int AS open, COUNT(*) FILTER (WHERE t.status = 'in_progress' OR t.due_date <= $1)::int AS today FROM lifeos.tasks t WHERE ${OPEN} AND ${notClosed('t.space_id')}`,
         [day],
       );
       return res.status(200).json({ spaces: await listSpaces(day, { archived: req.query.archived === '1' }), totals, today: day, rate: await latestRate() });
@@ -256,7 +257,8 @@ export async function latestRate() {
  */
 export async function clientsWithStatus(day, { spaceId, clientId } = {}) {
   const params = [];
-  let where = 'c.archived_at IS NULL AND s.archived_at IS NULL';
+  // Umumiy hisobga yopilgan loyiha mijozlari kirmaydi, lekin uning o'z sahifasida ko'rinadi
+  let where = `c.archived_at IS NULL${spaceId || clientId ? '' : ' AND s.archived_at IS NULL'}`;
   if (spaceId) { params.push(spaceId); where += ` AND c.space_id = $${params.length}`; }
   if (clientId) { params.push(clientId); where += ` AND c.id = $${params.length}`; }
   const month = day.slice(0, 7);

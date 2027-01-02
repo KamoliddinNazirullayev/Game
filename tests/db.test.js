@@ -44,6 +44,15 @@ test('DB', { skip }, async (t) => {
     assert.equal(g, 0, 'tasdiqlanmagan maqsadlar yaratilmaydi');
   });
 
+  await t.test('AdPulce yopiq keladi va qayta ochiladi', async () => {
+    const h = cookie();
+    const keys = async (query) => (await call('spaces', { headers: h, query })).body.spaces.map((s) => s.key);
+    assert.ok(!(await keys()).includes('adpulce'));
+    assert.ok((await keys({ archived: '1' })).includes('adpulce'));
+    assert.equal((await call('spaces/adpulce', { method: 'PATCH', headers: h, body: { archived: false } })).statusCode, 200);
+    assert.ok((await keys()).includes('adpulce'));
+  });
+
   await t.test('eski ma\'lumot yo\'q bo\'lsa', async () => {
     const s = await legacyStatus();
     assert.equal(s.available, false);
@@ -1079,6 +1088,39 @@ test('DB', { skip }, async (t) => {
     const page = (await call('money', { headers: h, query: { space_id: String(ad.id) } })).body;
     assert.ok(Math.abs(page.summary.profit - b.usd.profit) < 0.01);
     assert.ok(Math.abs(page.balance - b.usd.balance) < 0.01);
+  });
+
+  await t.test("yopilgan loyiha: kundalik ro'yxatlardan ketadi, tarixi va oy foydasi qoladi, qayta ochilsa qaytadi", async () => {
+    const h = cookie();
+    const get = async (path, query) => (await call(path, { headers: h, query })).body;
+    const post = async (path, body) => { const r = await call(path, { method: 'POST', headers: h, body }); assert.equal(r.statusCode, 201); return r.body; };
+    const ad = (await get('spaces')).spaces.find((s) => s.key === 'adpulce');
+    const day = (await get('spaces')).today;
+    const { task } = await post('tasks', { title: 'Yopiladigan ish', due_date: day, space_id: ad.id });
+    const { goal } = await post('goals', { title: 'Yopiladigan maqsad', status: 'active', space_id: ad.id });
+    await post('plan/items', { task_id: task.id });
+    const snap = async () => {
+      const [o, sp, tasks, today, plan, goals, money] = [await get('overview'), await get('spaces'), await get('tasks'), await get('tasks', { view: 'today' }), await get('plan'), await get('goals', { status: 'open' }), await get('money/projects')];
+      const has = (l) => l.some((x) => x.id === task.id);
+      return {
+        profit: o.profit, total: sp.totals.open,
+        seen: [has(tasks.tasks), has(today.tasks), has(plan.items), goals.goals.some((g) => g.id === goal.id), o.goals.some((g) => g.id === goal.id),
+          o.expected.some((e) => e.space_key === 'adpulce'), money.projects.some((p) => p.id === ad.id)],
+      };
+    };
+    const before = await snap();
+    assert.deepEqual(before.seen, Array(7).fill(true));
+    await call(`spaces/${ad.id}`, { method: 'PATCH', headers: h, body: { archived: true } });
+    const after = await snap();
+    assert.deepEqual(after.seen, Array(7).fill(false));
+    assert.ok(after.total < before.total);
+    assert.equal(after.profit, before.profit, 'oy foydasi tarixi o\'zgarmaydi');
+    const own = { space_id: String(ad.id) };
+    assert.ok((await get('tasks', own)).tasks.some((x) => x.id === task.id), 'o\'z sahifasida ko\'rinadi');
+    assert.ok((await get('clients', own)).clients.length > 0);
+    assert.ok((await get('money', own)).entries.length > 0);
+    await call(`spaces/${ad.id}`, { method: 'PATCH', headers: h, body: { archived: false } });
+    assert.deepEqual((await snap()).seen, before.seen);
   });
 
   await t.test("pul yozuvini tahrirlash: oddiy yozuv, o'tkazmaning ikkala tomoni, qarz qoldig'i", async () => {
