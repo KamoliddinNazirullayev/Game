@@ -335,7 +335,8 @@ export const leads = crud({
 export const ACC_DAY = (a = '') => `(CASE WHEN ${a}kind = 'income' AND ${a}period IS NOT NULL THEN (${a}period || '-01')::date ELSE ${a}day END)`;
 
 const MONEY_SELECT = `SELECT m.id, m.space_id, m.day, m.kind, m.amount::float AS amount, m.amount_orig::float AS amount_orig, m.currency, m.method, m.rate::float AS rate, m.period, m.category, m.note, m.qty, m.client_id, m.peer_id, m.debt_id, c.name AS client_name,
-  s.name AS space_name, s.color AS space_color, ps.id AS peer_space_id, ps.name AS peer_space_name, ps.color AS peer_space_color
+  s.name AS space_name, s.color AS space_color, ps.id AS peer_space_id, ps.name AS peer_space_name, ps.color AS peer_space_color,
+  p.amount_orig::float AS peer_amount, p.currency AS peer_currency, p.method AS peer_method
   FROM lifeos.money_entries m JOIN lifeos.spaces s ON s.id = m.space_id
   LEFT JOIN lifeos.money_entries p ON p.id = m.peer_id
   LEFT JOIN lifeos.spaces ps ON ps.id = p.space_id
@@ -345,7 +346,7 @@ const MONEY_SELECT = `SELECT m.id, m.space_id, m.day, m.kind, m.amount::float AS
 /** Kassa: valyuta va usul bo'yicha qoldiq (asl summada). spaceId bo'lmasa, hammasi. */
 export async function cashBy(spaceId) {
   const rows = await query(
-    `SELECT currency, method, SUM(CASE WHEN kind IN ('income','transfer_in','debt_in') THEN amount_orig ELSE -amount_orig END)::float AS balance
+    `SELECT currency, method, SUM(CASE WHEN kind IN ('income','transfer_in','debt_in','exchange_in') THEN amount_orig ELSE -amount_orig END)::float AS balance
      FROM lifeos.money_entries WHERE voided_at IS NULL ${spaceId ? 'AND space_id = $1' : ''} GROUP BY currency, method ORDER BY currency DESC, method`,
     spaceId ? [spaceId] : [],
   );
@@ -397,7 +398,7 @@ export async function moneySummary(from, to) {
 /** Bo'lim hisobidagi qoldiq: barcha kirimlar minus chiqimlar, boshlang'ich qoldiq bilan. */
 export async function balanceOf(space) {
   const [r] = await query(
-    `SELECT COALESCE(SUM(CASE WHEN kind IN ('income','transfer_in','debt_in') THEN amount ELSE -amount END), 0)::float AS b
+    `SELECT COALESCE(SUM(CASE WHEN kind IN ('income','transfer_in','debt_in','exchange_in') THEN amount ELSE -amount END), 0)::float AS b
      FROM lifeos.money_entries WHERE voided_at IS NULL AND space_id = $1`,
     [space.id],
   );
@@ -414,7 +415,7 @@ async function uzsView(space, from, to, rate) {
        COALESCE(SUM(${v()}) FILTER (WHERE kind = 'expense' AND ${ACC_DAY()} >= $2 AND ${ACC_DAY()} < $3), 0)::float AS expense,
        COALESCE(SUM(${v()}) FILTER (WHERE kind = 'transfer_in' AND ${ACC_DAY()} >= $2 AND ${ACC_DAY()} < $3), 0)::float AS transfer_in,
        COALESCE(SUM(${v()}) FILTER (WHERE kind = 'transfer_out' AND ${ACC_DAY()} >= $2 AND ${ACC_DAY()} < $3), 0)::float AS transfer_out,
-       COALESCE(SUM(CASE WHEN kind IN ('income','transfer_in','debt_in') THEN ${v()} ELSE -${v()} END), 0)::float AS balance
+       COALESCE(SUM(CASE WHEN kind IN ('income','transfer_in','debt_in','exchange_in') THEN ${v()} ELSE -${v()} END), 0)::float AS balance
      FROM lifeos.money_entries WHERE voided_at IS NULL AND space_id = $1`,
     [space.id, from, to],
   );
@@ -424,6 +425,35 @@ async function uzsView(space, from, to, rate) {
      GROUP BY 1 ORDER BY 2 DESC`, [space.id, from, to]);
   sum.balance += (Number(space.settings?.opening_uzs) || 0) + (Number(space.settings?.opening_balance) || 0) * Number(rate);
   return { ...sum, by_category: byCat, rate: Number(rate) };
+}
+
+/** Oylar yoki haftalar (dushanbadan) bo'yicha kirim va chiqim: $ ekvivalentida va kurs bo'lsa so'mda. Qarz va ayirboshlash kirmaydi. */
+async function moneyTimeline(spaceId, by) {
+  const rate = await latestRate();
+  const part = (v, kinds, name) => `COALESCE(SUM(${v}) FILTER (WHERE kind IN (${kinds})), 0)::float AS ${name}`;
+  const both = (v, suf) => `${part(v, "'income','transfer_in'", `in_${suf}`)}, ${part(v, "'expense','transfer_out'", `out_${suf}`)}`;
+  const rows = await query(
+    `SELECT to_char(date_trunc('${by}', ${ACC_DAY()}::timestamp), 'YYYY-MM-DD') AS start, ${both('amount', 'usd')}
+       ${rate ? `, ${both(`(CASE WHEN currency = 'uzs' THEN amount_orig ELSE amount * ${Number(rate)} END)`, 'uzs')}` : ''}
+     FROM lifeos.money_entries WHERE voided_at IS NULL AND space_id = $1 GROUP BY 1 ORDER BY 1`,
+    [spaceId],
+  );
+  return rows.map((r) => ({ start: r.start, usd: { in: r.in_usd, out: r.out_usd }, uzs: rate ? { in: r.in_uzs, out: r.out_uzs } : null }));
+}
+
+/**
+ * Ayirboshlash: o'z hisoblari orasida (karta → naqd, so'm → dollar). Berilgan va olingan summa alohida yoziladi,
+ * shuning uchun haqiqiy kurs yoki komissiya kassada aniq chiqadi. Kirim ham, xarajat ham emas.
+ */
+async function readExchange(body, when, day) {
+  const side = (v) => ({ amount: v?.amount, currency: oneOf(v?.currency, CURRENCIES), method: oneOf(v?.method, METHODS) });
+  const from = side(body.from), to = side(body.to);
+  if (from.currency === to.currency && from.method === to.method) throw new HttpError(400, 'Ikki xil hisobni tanlang');
+  const rate = body.rate || null;
+  const out = await readAmount({ ...from, rate }, when, day);
+  const inn = await readAmount({ ...to, rate }, when, day);
+  if (from.currency === to.currency && inn.orig > out.orig) throw new HttpError(400, "Olingan summa berilganidan ko'p bo'lolmaydi");
+  return { out, inn };
 }
 
 /** Finance'dagi "Loyihalar": kontentdan tashqari Ish bo'limlari. */
@@ -442,7 +472,7 @@ async function projectsMoney(day) {
     `SELECT space_id,
        COALESCE(SUM(${v}) FILTER (WHERE kind = 'income' AND ${ACC_DAY()} >= $2 AND ${ACC_DAY()} < $3), 0)::float AS income,
        COALESCE(SUM(${v}) FILTER (WHERE kind = 'expense' AND category IS DISTINCT FROM 'Dividend' AND ${ACC_DAY()} >= $2 AND ${ACC_DAY()} < $3), 0)::float AS expense,
-       COALESCE(SUM(CASE WHEN kind IN ('income','transfer_in','debt_in') THEN ${v} ELSE -${v} END), 0)::float AS balance
+       COALESCE(SUM(CASE WHEN kind IN ('income','transfer_in','debt_in','exchange_in') THEN ${v} ELSE -${v} END), 0)::float AS balance
      FROM lifeos.money_entries WHERE voided_at IS NULL AND space_id = ANY($1::int[]) GROUP BY space_id`,
     [ids, from, to],
   )).map((r) => [r.space_id, r]));
@@ -480,7 +510,9 @@ export async function money(req, res, [idPart]) {
   if (!idPart) {
     if (req.method === 'GET') {
       const month = /^\d{4}-\d{2}$/.test(req.query.month || '') ? req.query.month : day.slice(0, 7);
-      const [from, to] = monthRange(month);
+      // week berilsa, shu kundan boshlab 7 kun; bo'lmasa oy
+      const week = req.query.week ? isoDate(req.query.week) : null;
+      const [from, to] = week ? [week, new Date(Date.parse(week) + 7 * 86400000).toISOString().slice(0, 10)] : monthRange(month);
       const params = [from, to];
       let where = ` AND ${ACC_DAY('m.')} >= $1 AND ${ACC_DAY('m.')} < $2`;
       let space = null;
@@ -564,6 +596,24 @@ export async function money(req, res, [idPart]) {
     if (req.method !== 'GET') throw new HttpError(405, "Usul qo'llab-quvvatlanmaydi");
     return res.status(200).json(await projectsMoney(day));
   }
+  if (idPart === 'timeline') {
+    if (req.method !== 'GET') throw new HttpError(405, "Usul qo'llab-quvvatlanmaydi");
+    const by = oneOf(req.query.by, ['month', 'week'], 'month');
+    return res.status(200).json({ by, buckets: await moneyTimeline(await spaceId(req.query.space_id), by) });
+  }
+  if (idPart === 'exchange') {
+    if (req.method !== 'POST') throw new HttpError(405, "Usul qo'llab-quvvatlanmaydi");
+    const sid = await spaceId(body.space_id);
+    const when = isoDate(body.day, { required: false }) || day;
+    const { out, inn } = await readExchange(body, when, day);
+    const note = text(body.note, { max: 300, required: false });
+    const [{ a: ia, b: ib }] = await query("SELECT nextval('lifeos.money_entries_id_seq')::int AS a, nextval('lifeos.money_entries_id_seq')::int AS b");
+    const leg = (id, peer, kind, a) => [
+      `INSERT INTO lifeos.money_entries (id, space_id, day, kind, amount, note, peer_id, category, amount_orig, currency, method, rate) VALUES ($1,$2,$3,$4,$5,$6,$7,'Ayirboshlash',$8,$9,$10,$11)`,
+      [id, sid, when, kind, a.usd, note, peer, a.orig, a.currency, a.method, a.rate]];
+    await transaction([leg(ia, ib, 'exchange_out', out), leg(ib, ia, 'exchange_in', inn)]);
+    return res.status(201).json({ id: ia });
+  }
   if (idPart === 'transfer') {
     if (req.method !== 'POST') throw new HttpError(405, "Usul qo'llab-quvvatlanmaydi");
     const from = await spaceId(body.from_space_id);
@@ -589,6 +639,19 @@ export async function money(req, res, [idPart]) {
   if (req.method === 'PATCH') {
     const [cur] = await query('SELECT *, day::text AS day FROM lifeos.money_entries WHERE id = $1 AND voided_at IS NULL', [id]);
     if (!cur) throw new HttpError(404, 'Yozuv topilmadi');
+    if (cur.kind.startsWith('exchange')) {
+      // Forma ikkala tomonni to'liq yuboradi; sana o'zgarmasa, yozuvning o'z kursi qoladi
+      const when = isoDate(body.day, { required: false }) || cur.day;
+      const [old] = await query('SELECT MAX(rate)::float AS rate FROM lifeos.money_entries WHERE id = $1 OR peer_id = $1', [id]);
+      const { out, inn } = await readExchange({ ...body, rate: when === cur.day ? old.rate : null }, when, day);
+      const note = 'note' in body ? text(body.note, { max: 300, required: false }) : cur.note;
+      const leg = (kind, a) => [
+        `UPDATE lifeos.money_entries SET day = $2, amount = $3, amount_orig = $4, currency = $5, method = $6, rate = $7, note = $8
+         WHERE (id = $1 OR peer_id = $1) AND kind = $9 AND voided_at IS NULL`,
+        [id, when, a.usd, a.orig, a.currency, a.method, a.rate, note, kind]];
+      await transaction([leg('exchange_out', out), leg('exchange_in', inn)]);
+      return res.status(200).json({ ok: true });
+    }
     const plain = ['income', 'expense'].includes(cur.kind);
     // Kirim ↔ xarajat almashishi faqat mijozga bog'lanmagan oddiy yozuvda
     const kind = plain && !cur.client_id && 'kind' in body ? oneOf(body.kind, ['income', 'expense']) : cur.kind;

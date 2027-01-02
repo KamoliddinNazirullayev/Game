@@ -31,6 +31,7 @@ const MONEY_PATHS = {
   in: 'M17 7L7 17M8 17H7V8.5M7 17h8.5',
   out: 'M7 17L17 7M8.5 7H17v8.5',
   swap: 'M4 9h15M15.5 5.5L19 9M20 15H5M8.5 18.5L5 15',
+  exchange: 'M4 10a8 8 0 0 1 14-3.5L20 9M20 4.5V9h-4.5M20 14a8 8 0 0 1-14 3.5L4 15M4 19.5V15h4.5',
   debt: 'M3 7h18v10H3zM12 9.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4M6 10v4M18 10v4',
   minus: 'M6 12h12',
   bill: 'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6',
@@ -54,6 +55,7 @@ export const IconMoney = ({ name }) => <svg {...base} width="20" height="20"><pa
 /** Pul yozuviga mos ikonka: tur (qarz, o'tkazma, kirim) yoki xarajat kategoriyasi. */
 export function entryIcon(e) {
   if (e.kind?.startsWith('debt')) return 'debt';
+  if (e.kind?.startsWith('exchange')) return 'exchange';
   if (e.kind === 'transfer_in' || e.kind === 'income') return 'in';
   if (e.kind === 'transfer_out') return 'out';
   return CATEGORY_ICON[e.category] || 'bill';

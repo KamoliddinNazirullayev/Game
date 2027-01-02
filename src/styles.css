@@ -1207,22 +1207,41 @@ body:has(.wallet) .fab { box-shadow: var(--shadow-lift); }
 .w-kpi.bal .w-sum { font-size: clamp(32px, 9.5vw, 38px); }
 .w-kpi:last-child { grid-column: 1 / -1; padding-top: 14px; border-top: 1px solid var(--line); }
 .w-planned, .w-expected { scroll-margin-top: 70px; }
-.w-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.7fr); gap: 8px; margin-top: 20px; }
+.w-actions { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) minmax(0, 1.5fr); gap: 8px; margin-top: 20px; }
 .w-actions button { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0; border: 0; background: none; font-size: 12px; font-weight: 500; min-width: 0; }
 .w-actions span { display: grid; place-items: center; width: 100%; height: 50px; border-radius: 15px; background: var(--w-btn); transition: transform .3s var(--spring), filter .15s; }
 .w-actions .go span { background: var(--text); color: var(--bg); }
 .w-actions button:hover span { filter: brightness(1.12); }
 .w-actions button:active span { transform: scale(.95); }
 
-.w-flowbar { display: flex; gap: 4px; height: 7px; border-radius: 4px; overflow: hidden; background: var(--w-track); }
-.w-flowbar:has(i) { background: none; }
-.w-flowbar i { flex: 0 1 0; min-width: 7px; border-radius: 4px; background: var(--w-in); }
-.w-flowbar .out { background: var(--w-out); }
-.w-pair { display: flex; justify-content: space-between; margin: 12px 0; }
-.w-pair div { display: flex; flex-direction: column; }
-.w-pair div:last-child { text-align: right; }
-.w-pair b { font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.w-pair span { font-size: 12.5px; color: var(--muted); }
+.w-top h2 small { display: block; margin-top: 2px; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+/* Timeline: kirim chiziqdan tepada, chiqim pastda (rangdan tashqari joylashuv ham farqlaydi) */
+.w-time .w-filter { margin: 0; }
+.w-time-body { display: grid; gap: 18px; }
+.w-time-chart { display: flex; min-width: 0; }
+.w-time-chart button { flex: 1 1 0; min-width: 0; padding: 8px 0 6px; border: 0; border-radius: 12px; background: none; }
+.w-time-chart button:hover, .w-time-chart .on { background: var(--w-tile); }
+.w-bars { display: grid; height: 150px; }
+.w-bars > span { display: flex; justify-content: center; align-items: flex-end; min-height: 0; border-bottom: 1px solid var(--w-track); }
+.w-bars > span:last-child { align-items: flex-start; border: 0; padding-top: 1px; }
+.w-bars i { width: min(24px, 56%); border-radius: 4px 4px 0 0; background: var(--w-in); }
+.w-bars .out { border-radius: 0 0 4px 4px; background: var(--w-out); }
+.w-time-chart small { display: block; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.w-time-chart .on small { color: var(--text); font-weight: 600; }
+.w-time-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.w-time-nav b { font-size: 15px; font-weight: 600; }
+.w-time-nav button { width: 40px; height: 40px; border: 0; border-radius: 12px; background: var(--w-tile); font-size: 20px; line-height: 1; }
+.w-time-nav button:disabled { opacity: .35; cursor: default; }
+.w-key-in, .w-key-out { display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 3px; background: var(--w-in); }
+.w-key-out { background: var(--w-out); }
+.w-row-main.wrap b, .w-row-main.wrap small { white-space: normal; }
+.w-deal { text-align: right; }
+.w-deal small { display: block; font-size: 12px; color: var(--muted); }
+.w-from { display: grid !important; grid-template-columns: 1fr 1fr; }
+.w-from .chip { height: auto; min-height: 48px; text-align: left; }
+.w-from .chip.on { background: var(--text); color: var(--bg); }
+.w-from .chip.on small { color: inherit; }
+.w-from small { display: block; font-size: 12px; opacity: .7; font-variant-numeric: tabular-nums; }
 .wallet .pos { color: var(--w-in); }
 .w-line { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13.5px; }
 .w-line:last-child { padding-bottom: 0; }
@@ -1306,17 +1325,21 @@ body:has(.wallet) .fab { box-shadow: var(--shadow-lift); }
 
 body:has(.wallet) .space-edit { top: -4px; }
 @media (max-width: 480px) {
-  .w-actions { grid-template-columns: repeat(4, minmax(0, 1fr)); row-gap: 14px; }
+  .w-actions { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 14px; }
+  .w-actions button { grid-column: span 2; }
+  .w-actions button:nth-child(4), .w-actions button:nth-child(5) { grid-column: span 3; }
   .w-actions .go { grid-column: 1 / -1; flex-direction: row; justify-content: center; height: 50px; border-radius: 15px; background: var(--text); color: var(--bg) !important; font-size: 15px !important; font-weight: 600 !important; }
   .w-actions .go span { width: auto; height: auto; background: none; }
 }
 /* Telefon: ustunlar yechiladi, tartib muhimlik bo'yicha */
 @media (max-width: 999px) {
   .wallet-col { display: contents; }
-  .w-planned { order: 1; } .w-expected { order: 2; } .w-projects { order: 3; } .w-flow { order: 4; } .w-cash { order: 5; } .w-limits { order: 6; } .w-tx { order: 7; } .w-debts { order: 8; }
+  .w-time { order: 1; } .w-tx { order: 2; } .w-limits { order: 3; } .w-planned { order: 4; } .w-expected { order: 5; } .w-projects { order: 6; } .w-cash { order: 7; } .w-debts { order: 8; }
 }
 @media (min-width: 1000px) {
   .wallet-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); align-items: start; }
+  .w-time { grid-column: 1 / -1; }
+  .w-time-body { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 32px; align-items: center; }
   .wallet-col.last { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: start; }
   .w-kpis { gap: 20px; }
   .w-kpi.bal, .w-kpi:last-child { grid-column: auto; padding-top: 0; border-top: 0; }
