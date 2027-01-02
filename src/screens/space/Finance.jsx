@@ -38,9 +38,15 @@ const startOf = (by, day) => (by === 'month' ? `${day.slice(0, 7)}-01` : addDays
 const shiftPeriod = (by, start, k) => (by === 'month' ? `${shiftMonth(start.slice(0, 7), k)}-01` : addDaysLocal(start, 7 * k));
 const periodName = (by, start) => (by === 'month' ? monthName(start.slice(0, 7)).replace(/^./, (c) => c.toUpperCase()) : `${shortDate(start)} – ${shortDate(addDaysLocal(start, 6))}`);
 
-const amt = (v, currency) => (currency === 'uzs' ? som(v) : money(v));
-/** Hisobdagi yoki yozuvdagi asl summa: dollar so'mga aylantirilmaydi. */
-const amtExact = (v, currency) => (currency === 'uzs' ? som(v).replace('-', '\u2212') : usd(v));
+/** Hisobdagi, rejadagi yoki yozuvdagi asl summa: dollar so'mga aylantirilmaydi, senti bo'lsa ko'rsatiladi. */
+const cents = (v) => (Math.abs(v) % 1 > 0.004 && Math.abs(v) % 1 < 0.996 ? `,${Math.abs(v).toFixed(2).slice(-2)}` : '');
+const amtExact = (v, currency) => {
+  if (currency === 'uzs') return som(v).replace('-', '\u2212');
+  return cents(v) ? `${usd(Math.trunc(v)) === '$0' && v < 0 ? '\u2212$0' : usd(Math.trunc(v))}${cents(v)}` : usd(v);
+};
+/** Rejadagi pul jami, har valyuta alohida: [['uzs', 500000], ['usd', 600]]. Yozuv yo'q bo'lsa bo'sh. */
+const byCurrency = (list) => ['uzs', 'usd'].map((c) => [c, list.reduce((a, p) => a + (p.currency === c ? Number(p.amount_orig) || 0 : 0), 0)]).filter(([, sum]) => sum > 0);
+const totalText = (list, zero) => byCurrency(list).map(([c, sum]) => amtExact(sum, c)).join(' + ') || zero;
 
 export default function Finance({ space }) {
   const spaces = useSpaces() || [];
@@ -144,18 +150,18 @@ export default function Finance({ space }) {
           </div>
           <button className="w-kpi" onClick={() => jump('.w-planned')}>
             <p className="w-kpi-name">Kutilayotgan chiqim</p>
-            <p className="w-sum"><Sum v={plannedSum} uzs={!!u} /></p>
-            <DueHint list={planned} valueOf={plannedIn} fmt={fmt} none="to'lov yo'q" />
+            <p className="w-sum"><PlanSum list={planned} uzs={!!u} /></p>
+            <DueHint list={planned} fmt={fmt} none="to'lov yo'q" />
           </button>
           <button className="w-kpi" onClick={() => jump('.w-expected')}>
             <p className="w-kpi-name">Kutilayotgan kirim</p>
-            <p className={`w-sum ${expectedSum > 0 ? 'pos' : ''}`}><Sum v={expectedSum} uzs={!!u} /></p>
-            <DueHint list={expected} valueOf={plannedIn} fmt={fmt} none="hali yozilmagan" />
+            <p className={`w-sum ${expectedSum > 0 ? 'pos' : ''}`}><PlanSum list={expected} uzs={!!u} /></p>
+            <DueHint list={expected} fmt={fmt} none="hali yozilmagan" />
           </button>
           <div className="w-kpi">
             <p className="w-kpi-name">Prognoz</p>
             <p className={`w-sum ${d && forecast < 0 ? 'neg' : ''}`}>{d ? <Sum v={forecast} uzs={!!u} /> : '—'}</p>
-            <p className="muted small">balans − chiqim + kirim</p>
+            <p className="muted small">balans − chiqim + kirim{u && rate > 0 && [...planned, ...expected].some((p) => p.currency === 'usd' && p.amount_orig) && <><br />1 $ = {som(rate)} hisobida</>}</p>
           </div>
         </div>
         <div className="w-actions">
@@ -170,12 +176,12 @@ export default function Finance({ space }) {
         <div className="wallet-col">
           <PlannedCard cls="w-planned" title="Kutilayotgan chiqim" add="+ to'lov" done="To'landi" unit="to'lov" kind="expense"
             empty="Kelgusi to'lovlarni shu yerga yozing: to'langanda bir bosishda xarajatga o'tadi."
-            list={planned} valueOf={plannedIn} fmt={fmt}
+            list={planned} fmt={fmt}
             after={d && plannedSum > 0 && (afterPay < 0 ? <span className="neg">qoldiqdan {fmt(-afterPay)} yetmaydi</span> : `hammasi to'langach ${fmt(afterPay)} qoladi`)}
             onEdit={(plan) => setSheet({ t: 'plan', dir: 'out', plan })} onDone={(plan) => setSheet({ t: 'expense', plan })} />
           <PlannedCard cls="w-expected" title="Kutilayotgan kirim" add="+ kirim" done="Keldi" unit="kirim" kind="income"
             empty="Sizga kelishi kerak bo'lgan pulni yozing: kimdan, qancha, qachon. Kelganda bir bosishda kirimga o'tadi."
-            list={expected} valueOf={plannedIn} fmt={fmt}
+            list={expected} fmt={fmt}
             onEdit={(plan) => setSheet({ t: 'plan', dir: 'in', plan })} onDone={(plan) => setSheet({ t: 'receive', plan })} />
           <section className="card w-debts">
             <div className="w-top"><h2>Qarzlar</h2><button className="link-btn" onClick={() => setSheet({ t: 'debt' })}>+ qarz</button></div>
@@ -186,7 +192,7 @@ export default function Finance({ space }) {
                     <button className="w-row" onClick={() => setSheet({ t: 'debtMove', debt: x })}>
                       <span className="w-ico"><IconMoney name={x.direction === 'owe' ? 'out' : 'in'} /></span>
                       <span className="w-row-main"><b>{x.person}</b><small>{x.direction === 'owe' ? 'men qarzdorman' : 'menga qaytaradi'}</small></span>
-                      <span className={`w-row-sum ${x.direction === 'owe' ? 'neg' : ''}`}>{amt(debtLeft(x), x.currency)}</span>
+                      <span className={`w-row-sum ${x.direction === 'owe' ? 'neg' : ''}`}>{amtExact(debtLeft(x), x.currency)}</span>
                     </button>
                   </li>
                 ))}
@@ -308,7 +314,7 @@ function Timeline({ period, setPeriod, buckets, uzs, data, v, fmt, short, free }
 }
 
 /** Rejadagi pul: to'lanishi kerak yoki kutilayotgan. Jami, muddat guruhlari va har biri bo'yicha bir bosishli amal. */
-function PlannedCard({ cls, title, add, done, unit, kind, empty, list, valueOf, after, fmt, onEdit, onDone }) {
+function PlannedCard({ cls, title, add, done, unit, kind, empty, list, after, fmt, onEdit, onDone }) {
   const noAmount = list.filter((p) => !p.amount_orig).length;
   return (
     <section className={`card ${cls}`}>
@@ -318,7 +324,7 @@ function PlannedCard({ cls, title, add, done, unit, kind, empty, list, valueOf, 
           <p className="muted small">{list.length} ta {unit}{noAmount > 0 && `, ${noAmount} tasida summa yo'q`}{after && <> · {after}</>}</p>
           <div className="w-due">
             {dueBuckets(list).map((b) => (
-              <div key={b.label} className="w-line"><span className={b.late ? 'neg' : ''}>{b.label} <small>{b.list.length} ta</small></span><b className={b.late ? 'neg' : ''}>{fmt(b.list.reduce((a, p) => a + valueOf(p), 0))}</b></div>
+              <div key={b.label} className="w-line"><span className={b.late ? 'neg' : ''}>{b.label} <small>{b.list.length} ta</small></span><b className={b.late ? 'neg' : ''}>{totalText(b.list, fmt(0))}</b></div>
             ))}
           </div>
           <ul className="w-tiles">
@@ -329,7 +335,7 @@ function PlannedCard({ cls, title, add, done, unit, kind, empty, list, valueOf, 
                   <button className="w-tile-edit" onClick={() => onEdit(p)} aria-label={`Tahrirlash: ${p.title}`} title="Tahrirlash">✎</button>
                 </div>
                 <span className="w-tile-name">{p.title}</span>
-                <b>{p.amount_orig ? amt(p.amount_orig, p.currency) : 'summa yo\u2018q'}</b>
+                <b>{p.amount_orig ? amtExact(p.amount_orig, p.currency) : 'summa yo\u2018q'}</b>
                 <DueLabel day={p.due_day} />
                 <button className="w-pay" onClick={() => onDone(p)}>{done}</button>
               </li>
@@ -342,10 +348,10 @@ function PlannedCard({ cls, title, add, done, unit, kind, empty, list, valueOf, 
 }
 
 /** Asosiy raqam ostidagi izoh: muddati o'tgani bo'lsa o'sha, bo'lmasa eng yaqin sana. */
-function DueHint({ list, valueOf, fmt, none }) {
+function DueHint({ list, fmt, none }) {
   const today = localToday();
   const late = list.filter((p) => p.due_day && isoDay(p.due_day) < today);
-  if (late.length) return <p className="small neg">{fmt(late.reduce((a, p) => a + valueOf(p), 0))} muddati o'tgan</p>;
+  if (late.length) return <p className="small neg">{totalText(late, fmt(0))} muddati o'tgan</p>;
   const next = list.map((p) => p.due_day && isoDay(p.due_day)).filter(Boolean).sort()[0];
   return <p className="muted small">{next ? `eng yaqini: ${dayLabel(next).toLowerCase()}` : list.length ? 'sana belgilanmagan' : none}</p>;
 }
@@ -414,6 +420,13 @@ function ProjectsCard({ projects, uzs, month, fmt, short }) {
 function Sum({ v, uzs }) {
   const n = `${v < 0 ? '\u2212' : ''}${num(Math.abs(v))}`;
   return uzs ? <>{n} <small>so'm</small></> : <><small>$</small>{n}</>;
+}
+
+/** Rejadagi pul jami o'z valyutasida. Ikki valyuta bo'lsa, dollar alohida qatorda turadi. */
+function PlanSum({ list, uzs }) {
+  const parts = byCurrency(list);
+  if (!parts.length) return <Sum v={0} uzs={uzs} />;
+  return parts.map(([c, sum], i) => (i ? <span key={c} className="w-sum-also">+ {amtExact(sum, c)}</span> : c === 'usd' && cents(sum) ? <span key={c}>{amtExact(sum, c)}</span> : <Sum key={c} v={sum} uzs={c === 'uzs'} />));
 }
 
 /** 10 bo'lakli chiziq: limit bo'lsa limitdan, bo'lmasa eng katta turga nisbatan ulush. */
@@ -817,7 +830,7 @@ function DebtMove({ space, debt, onClose, onSaved }) {
     onSaved();
   }
   return (
-    <Sheet title={`${debt.person}: ${amt(left, debt.currency)} qoldi`} onClose={onClose}>
+    <Sheet title={`${debt.person}: ${amtExact(left, debt.currency)} qoldi`} onClose={onClose}>
       <form onSubmit={save}>
         <div className="seg wide-seg" role="tablist">
           {(owe ? [['debt_out', 'Qaytardim'], ['debt_in', 'Yana oldim']] : [['debt_in', 'Qaytarib berdi'], ['debt_out', 'Yana berdim']]).map(([k, l]) => (
