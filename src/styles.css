@@ -1193,6 +1193,7 @@ body:has(.wallet) .fab { box-shadow: var(--shadow-lift); }
 .w-sum.lg { font-size: 26px; }
 .w-sum small { font-size: .5em; font-weight: 500; letter-spacing: 0; color: var(--muted); }
 .w-sum small:first-child { margin-right: 5px; vertical-align: .55em; }
+.w-sum-also { display: block; margin-top: 4px; font-size: .72em; }
 .w-under { margin-top: 4px !important; }
 
 /* Tepadagi asosiy raqamlar */
