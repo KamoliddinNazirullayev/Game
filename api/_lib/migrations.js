@@ -652,6 +652,14 @@ export const MIGRATIONS = [
       "UPDATE lifeos.spaces SET archived_at = now() WHERE key = 'adpulce' AND archived_at IS NULL",
     ],
   },
+  {
+    version: 21,
+    name: 'archive_masterclass',
+    statements: [
+      // Master-Class hozircha arxivda (2027-01-02). Epizodlar, vazifalar va pul yozuvlari o'z joyida qoladi, Sozlamalardan qayta ochiladi.
+      "UPDATE lifeos.spaces SET archived_at = now() WHERE key = 'masterclass' AND archived_at IS NULL",
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;

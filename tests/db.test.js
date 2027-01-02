@@ -44,13 +44,15 @@ test('DB', { skip }, async (t) => {
     assert.equal(g, 0, 'tasdiqlanmagan maqsadlar yaratilmaydi');
   });
 
-  await t.test('AdPulce yopiq keladi va qayta ochiladi', async () => {
+  await t.test('AdPulce va Master-Class arxivda keladi va qayta ochiladi', async () => {
     const h = cookie();
     const keys = async (query) => (await call('spaces', { headers: h, query })).body.spaces.map((s) => s.key);
-    assert.ok(!(await keys()).includes('adpulce'));
-    assert.ok((await keys({ archived: '1' })).includes('adpulce'));
-    assert.equal((await call('spaces/adpulce', { method: 'PATCH', headers: h, body: { archived: false } })).statusCode, 200);
-    assert.ok((await keys()).includes('adpulce'));
+    for (const key of ['adpulce', 'masterclass']) {
+      assert.ok(!(await keys()).includes(key));
+      assert.ok((await keys({ archived: '1' })).includes(key));
+      assert.equal((await call(`spaces/${key}`, { method: 'PATCH', headers: h, body: { archived: false } })).statusCode, 200);
+      assert.ok((await keys()).includes(key));
+    }
   });
 
   await t.test('eski ma\'lumot yo\'q bo\'lsa', async () => {
