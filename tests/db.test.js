@@ -1119,6 +1119,54 @@ test('DB', { skip }, async (t) => {
     assert.equal((await patch(id, { amount: 5 })).statusCode, 404, "o'chirilgan yozuv tahrirlanmaydi");
   });
 
+  await t.test("ayirboshlash va timeline: hisoblar o'zgaradi, kirim/xarajat o'zgarmaydi, oy va hafta kesimi", async () => {
+    const h = cookie();
+    const fin = (await call('spaces', { headers: h })).body.spaces.find((s) => s.kind === 'finance');
+    const q = { space_id: String(fin.id) };
+    const get = async (query) => (await call('money', { headers: h, query: { ...q, ...query } })).body;
+    const cash = (b, currency, method) => b.cash.find((c) => c.currency === currency && c.method === method)?.balance || 0;
+    const post = (path, body) => call(path, { method: 'POST', headers: h, body: { space_id: fin.id, ...body } });
+    const line = async (by) => (await call('money/timeline', { headers: h, query: { ...q, by } })).body.buckets;
+    const card = { currency: 'uzs', method: 'bank' }, usdCash = { currency: 'usd', method: 'cash' };
+    const day = '2025-03-31'; // dushanba: hafta 31-martdan 6-aprelgacha
+    await post('money', { kind: 'income', amount: 20000000, ...card, rate: 12500, day });
+    await post('money', { kind: 'expense', amount: 500000, ...card, rate: 12500, day: '2025-04-02', category: 'Ovqat' });
+    const before = await get({ month: '2025-03' });
+    const lineBefore = await line('month');
+
+    const made = await post('money/exchange', { from: { ...card, amount: 12700000 }, to: { ...usdCash, amount: 1000 }, rate: 12500, day });
+    assert.equal(made.statusCode, 201);
+    let now = await get({ month: '2025-03' });
+    assert.deepEqual(now.summary, before.summary, "kirim va xarajat o'zgarmaydi");
+    assert.equal(cash(now, 'uzs', 'bank') - cash(before, 'uzs', 'bank'), -12700000);
+    assert.equal(cash(now, 'usd', 'cash') - cash(before, 'usd', 'cash'), 1000);
+    assert.ok(Math.abs(now.balance - before.balance - (1000 - 1016)) < 0.01, 'qoldiq faqat kurs farqiga kamayadi');
+    assert.ok(Math.abs(now.uzs.balance - before.uzs.balance - (1000 * now.uzs.rate - 12700000)) < 1);
+    assert.deepEqual(await line('month'), lineBefore);
+    const e = now.entries.find((x) => x.id === made.body.id);
+    assert.deepEqual([e.kind, e.peer_amount, e.peer_currency, e.peer_method], ['exchange_out', 1000, 'usd', 'cash']);
+
+    // Ikkinchi tomondan tahrirlansa ham yo'nalish saqlanadi; bir xil hisob va ortiq summa rad etiladi
+    const patch = (id, body) => call(`money/${id}`, { method: 'PATCH', headers: h, body });
+    assert.equal((await patch(e.id + 1, { from: { ...card, amount: 1000000 }, to: { currency: 'uzs', method: 'cash', amount: 990000 } })).statusCode, 200);
+    now = await get({ month: '2025-03' });
+    assert.equal(cash(now, 'uzs', 'bank') - cash(before, 'uzs', 'bank'), -1000000);
+    assert.equal(cash(now, 'uzs', 'cash') - cash(before, 'uzs', 'cash'), 990000);
+    assert.equal(cash(now, 'usd', 'cash'), cash(before, 'usd', 'cash'));
+    assert.equal((await patch(e.id, { from: { ...card, amount: 5 }, to: { ...card, amount: 5 } })).statusCode, 400);
+    assert.equal((await post('money/exchange', { from: { ...card, amount: 5 }, to: { currency: 'uzs', method: 'cash', amount: 6 }, rate: 12500 })).statusCode, 400);
+    await call(`money/${e.id}`, { method: 'DELETE', headers: h });
+    assert.deepEqual((await get({ month: '2025-03' })).cash, before.cash, "o'chirilsa ikkala tomon qaytadi");
+
+    // Oy kesimida ikki oyga bo'linadi, hafta kesimida bitta haftada
+    const months = await line('month');
+    assert.deepEqual(months.filter((b) => b.start.startsWith('2025')).map((b) => [b.start, b.uzs.in, b.uzs.out]), [['2025-03-01', 20000000, 0], ['2025-04-01', 0, 500000]]);
+    const week = (await line('week')).find((b) => b.start === day);
+    assert.deepEqual([week.uzs.in, week.uzs.out], [20000000, 500000]);
+    const w = await get({ week: day });
+    assert.deepEqual([w.uzs.income, w.uzs.expense, w.entries.length, w.uzs.by_category[0].amount], [20000000, 500000, 2, 500000]);
+  });
+
   await t.test("kutilayotgan pul: qoldiqqa kirmaydi, kelganda bitta kirim bo'ladi", async () => {
     const h = cookie();
     const fin = (await call('spaces', { headers: h })).body.spaces.find((s) => s.kind === 'finance');

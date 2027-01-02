@@ -635,6 +635,15 @@ export const MIGRATIONS = [
       "ALTER TABLE lifeos.planned ADD COLUMN IF NOT EXISTS direction TEXT NOT NULL DEFAULT 'out' CHECK (direction IN ('in','out'))",
     ],
   },
+  {
+    version: 19,
+    name: 'money_exchange',
+    statements: [
+      // O'z hisoblari orasida ayirboshlash: ikki yozuv (berildi, olindi), kirim/xarajatga kirmaydi
+      'ALTER TABLE lifeos.money_entries DROP CONSTRAINT IF EXISTS money_entries_kind_check',
+      "ALTER TABLE lifeos.money_entries ADD CONSTRAINT money_entries_kind_check CHECK (kind IN ('income','expense','transfer_in','transfer_out','debt_in','debt_out','exchange_in','exchange_out'))",
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;

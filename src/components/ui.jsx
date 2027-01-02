@@ -213,7 +213,7 @@ export function monthShort(period) {
   const [, m] = String(period).split('-').map(Number);
   return MONTHS_SHORT[m - 1] || period;
 }
-function shiftMonth(month, k) {
+export function shiftMonth(month, k) {
   const [y, m] = month.split('-').map(Number);
   const t = y * 12 + (m - 1) + k;
   return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;
