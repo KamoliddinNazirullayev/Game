@@ -3,6 +3,7 @@ import { query } from '../_lib/db.js';
 import { today, addDays } from '../_lib/time.js';
 import { getSettings } from './settings.js';
 import { listSpaces, moneySummary, balanceOf, monthRange, clientsWithStatus, cashBy, ACC_DAY } from './spaces.js';
+import { notClosed } from '../_lib/closed.js';
 
 // Dashboard va 2027 maqsadlar uchun yig'ma ma'lumot. Hamma raqam mavjud yozuvlardan hisoblanadi, hech narsa qo'lda kiritilmaydi.
 
@@ -22,10 +23,10 @@ function prevMonth(month) {
   return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
 }
 
-async function goalsWithAuto(spaces, sum) {
+async function goalsWithAuto(spaces, sum, ishAll) {
   const goals = await query(
     `SELECT g.id, g.title, g.target_value, g.current_value, g.baseline_value, g.unit, g.target_date, g.status, g.space_id, g.auto_source
-     FROM lifeos.goals g WHERE g.archived_at IS NULL AND g.status IN ('active','paused') AND g.parent_id IS NULL
+     FROM lifeos.goals g WHERE ${notClosed('g.space_id')} AND g.archived_at IS NULL AND g.status IN ('active','paused') AND g.parent_id IS NULL
      ORDER BY g.is_focus DESC, g.focus_order NULLS LAST, g.priority, g.target_date NULLS LAST, g.id`,
   );
   const byId = Object.fromEntries(spaces.map((s) => [s.id, s]));
@@ -33,7 +34,7 @@ async function goalsWithAuto(spaces, sum) {
   for (const g of goals) {
     const space = byId[g.space_id];
     let v = null;
-    if (g.auto_source === 'profit_month') v = spaces.filter((s) => s.grp === 'ish').reduce((a, s) => a + (sum[s.id]?.profit || 0), 0);
+    if (g.auto_source === 'profit_month') v = ishAll.reduce((a, s) => a + (sum[s.id]?.profit || 0), 0);
     if (g.auto_source === 'balance' && finance) v = await balanceOf(finance);
     if (g.auto_source === 'sales' && space) {
       const [r] = await query("SELECT COALESCE(SUM(qty), 0)::int AS n FROM lifeos.money_entries WHERE space_id = $1 AND kind = 'income' AND voided_at IS NULL", [space.id]);
@@ -57,14 +58,16 @@ export default async function overview(req, res, [part]) {
   const month = day.slice(0, 7);
   const spaces = await listSpaces(day);
   const sum = await moneySummary(...monthRange(month));
+  // Yopilgan loyiha ro'yxatlarda yo'q, lekin uning puli oy foydasi va o'tgan oy bilan solishtirishda qoladi
+  const ishAll = (await listSpaces(day, { archived: true })).filter((s) => s.grp === 'ish');
 
-  if (part === 'goals') return res.status(200).json({ goals: await goalsWithAuto(spaces, sum), sources: AUTO_SOURCES, today: day });
+  if (part === 'goals') return res.status(200).json({ goals: await goalsWithAuto(spaces, sum, ishAll), sources: AUTO_SOURCES, today: day });
   if (part) throw new HttpError(404, 'Topilmadi');
 
   const prev = await moneySummary(...monthRange(prevMonth(month)));
-  const ish = spaces.filter((s) => s.grp === 'ish');
-  const profit = ish.reduce((a, s) => a + (sum[s.id]?.profit || 0), 0);
-  const profitPrev = ish.reduce((a, s) => a + (prev[s.id]?.profit || 0), 0);
+  const ish = ishAll.filter((s) => !s.archived_at || sum[s.id]?.income || sum[s.id]?.expense);
+  const profit = ishAll.reduce((a, s) => a + (sum[s.id]?.profit || 0), 0);
+  const profitPrev = ishAll.reduce((a, s) => a + (prev[s.id]?.profit || 0), 0);
   const finance = spaces.find((s) => s.kind === 'finance');
   const balance = finance ? await balanceOf(finance) : null;
 
@@ -81,7 +84,9 @@ export default async function overview(req, res, [part]) {
   const projects = ish.map((s) => {
     const m = sum[s.id] || { income: 0, expense: 0, profit: 0, sales: 0, ads: 0 };
     let kpi = '';
-    if (s.kind === 'agency') {
+    if (s.archived_at) {
+      kpi = 'yopilgan';
+    } else if (s.kind === 'agency') {
       const mine = allClients.filter((c) => c.space_id === s.id && c.status === 'active');
       const late = mine.filter((c) => c.pay_status === 'late');
       const waiting = mine.filter((c) => ['upcoming', 'today', 'partial'].includes(c.pay_status));
@@ -105,7 +110,7 @@ export default async function overview(req, res, [part]) {
     return { id: s.id, key: s.key, name: s.name, color: s.color, icon: s.icon, kind: s.kind, ...m, kpi };
   });
 
-  const [{ overdue }] = await query("SELECT COUNT(*)::int AS overdue FROM lifeos.tasks WHERE archived_at IS NULL AND status IN ('inbox','planned','in_progress') AND due_date < $1", [day]);
+  const [{ overdue }] = await query(`SELECT COUNT(*)::int AS overdue FROM lifeos.tasks t WHERE ${notClosed('t.space_id')} AND archived_at IS NULL AND status IN ('inbox','planned','in_progress') AND due_date < $1`, [day]);
   if (overdue) attention.push({ space: 'all', level: 'warn', text: `${overdue} ta vazifaning muddati o'tgan` });
 
   // Reja bajarilishi: oxirgi 28 kunda rejaga olingan ishlardan qanchasi bajarildi
@@ -179,7 +184,7 @@ export default async function overview(req, res, [part]) {
   const [{ n: anyMoney }] = await query('SELECT COUNT(*)::int AS n FROM lifeos.money_entries WHERE voided_at IS NULL');
   const [{ n: anyClients }] = await query("SELECT COUNT(*)::int AS n FROM lifeos.clients WHERE archived_at IS NULL");
 
-  const goals = await goalsWithAuto(spaces, sum);
+  const goals = await goalsWithAuto(spaces, sum, ishAll);
   return res.status(200).json({
     today: day, month, profit, profit_prev: profitPrev, balance,
     transferred: finance ? (sum[finance.id]?.transfer_out || 0) : 0,

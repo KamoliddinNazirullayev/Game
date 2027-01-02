@@ -2,6 +2,7 @@ import { HttpError, text, int, isoDate, oneOf } from '../_lib/http.js';
 import { query } from '../_lib/db.js';
 import { today } from '../_lib/time.js';
 import { getSettings } from './settings.js';
+import { notClosed } from '../_lib/closed.js';
 
 const STATUSES = ['inbox', 'planned', 'in_progress', 'done', 'cancelled'];
 const VIEWS = ['inbox', 'today', 'upcoming', 'done', 'open', 'overdue', 'attention'];
@@ -47,6 +48,8 @@ export async function listTasks({ view = 'open', day, areaId, goalId, projectId,
   else if (itemId) where += ` AND t.item_id = ${add(itemId)}`;
   if (clientId === 'none') where += ' AND t.client_id IS NULL';
   else if (clientId) where += ` AND t.client_id = ${add(clientId)}`;
+  // Yopilgan loyiha ishlari faqat o'sha loyihaning (yoki maqsad/loyihaning) o'zida ko'rinadi
+  if (view !== 'done' && !spaceId && !clientId && !itemId && !goalId && !projectId) where += ` AND ${notClosed('t.space_id')}`;
   if (q) {
     const p = add(`%${q}%`);
     where += ` AND (t.title ILIKE ${p} OR t.description ILIKE ${p})`;

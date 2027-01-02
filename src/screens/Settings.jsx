@@ -197,7 +197,7 @@ function CapacitySettings({ settings, onSaved }) {
 
 const NEW_KINDS = ['basic', 'agency', 'product', 'content', 'launch', 'learning', 'tools'];
 
-/** Bo'limlar: yangi qo'shish va menyudan olinganlarni qaytarish. Tartib va rang har bo'lim sahifasidagi ✎ orqali. */
+/** Bo'limlar: yangi qo'shish va yopilganlarni qayta ochish. Tartib va rang har bo'lim sahifasidagi ✎ orqali. */
 function SpacesSettings() {
   const [all, setAll] = useState(null);
   const [f, setF] = useState({ name: '', grp: 'ish', kind: 'basic' });
@@ -234,8 +234,8 @@ function SpacesSettings() {
       </form>
       {archived.length > 0 && (
         <>
-          <h3 className="small muted">Menyudan olinganlar</h3>
-          <ul className="item-list">{archived.map((s) => <li key={s.id}><span className="grow">{s.name}</span><button className="link-btn" onClick={() => restore(s)}>Qaytarish</button></li>)}</ul>
+          <h3 className="small muted">Yopilganlar</h3>
+          <ul className="item-list">{archived.map((s) => <li key={s.id}><a className="grow" href={`#/s/${s.key}`}>{s.name}{s.open_tasks ? <span className="muted small"> · {s.open_tasks} ochiq ish</span> : null}</a><button className="link-btn" onClick={() => restore(s)}>Qayta ochish</button></li>)}</ul>
         </>
       )}
     </section>

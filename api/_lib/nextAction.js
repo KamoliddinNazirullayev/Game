@@ -1,7 +1,10 @@
 // "Hozir nima qilish kerak?" — bitta tavsiya va uning sababi (v2.0, bo'lim 3).
 // Qoidalar tartib bilan tekshiriladi; birinchisi mos kelgani tanlanadi. Ma'lumot yetmasa, buni ochiq aytadi.
 import { query } from './db.js';
-import { TASK_SELECT } from '../_routes/tasks.js';
+import { TASK_SELECT as ALL_TASKS } from '../_routes/tasks.js';
+import { notClosed } from './closed.js';
+
+const TASK_SELECT = `${ALL_TASKS} AND ${notClosed('t.space_id')}`;
 
 const OPEN = `t.status IN ('inbox','planned','in_progress')`;
 
@@ -49,7 +52,7 @@ export async function recommend(day, items, hour) {
   );
   if (focusNext) return pick(focusNext, 'focus_project');
 
-  const [{ focus }] = await query('SELECT COUNT(*)::int AS focus FROM lifeos.goals WHERE is_focus AND archived_at IS NULL');
+  const [{ focus }] = await query(`SELECT COUNT(*)::int AS focus FROM lifeos.goals g WHERE is_focus AND archived_at IS NULL AND ${notClosed('g.space_id')}`);
   const missing = [];
   if (!items.some((t) => t.is_mit)) missing.push('Bugungi rejada asosiy ish yo\u2018q');
   if (!focus) missing.push('Faol fokus maqsad tanlanmagan');

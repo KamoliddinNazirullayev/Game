@@ -3,6 +3,7 @@ import { query } from '../_lib/db.js';
 import { GOAL_SUGGESTIONS, FOCUS_SUGGESTIONS } from '../_lib/goalSuggestions.js';
 import { listProjects } from './projects.js';
 import { readiness } from '../_lib/goalReadiness.js';
+import { notClosed } from '../_lib/closed.js';
 
 const ALL_SUGGESTIONS = [...GOAL_SUGGESTIONS, ...FOCUS_SUGGESTIONS];
 const LEVELS = ['long_term', 'milestone'];
@@ -50,6 +51,7 @@ export async function listGoals({ areaId, status } = {}) {
   if (status === 'open') where += ` AND g.status IN ('active','paused')`;
   else if (status === 'focus') where += ` AND g.is_focus AND g.status IN ('active','paused')`;
   else if (status) { params.push(status); where += ` AND g.status = $${params.length}`; }
+  if (status === 'open' || status === 'focus' || status === 'active') where += ` AND ${notClosed('g.space_id')}`;
   const rows = await query(`${LIST_SQL}${where} ORDER BY g.is_focus DESC, g.focus_order NULLS LAST, a.sort_order, g.priority, g.target_date NULLS LAST, g.id`, params);
   return rows.map(withProgress);
 }
@@ -187,7 +189,7 @@ export default async function goals(req, res, [idPart, action]) {
       return res.status(400).json({ error: 'Maqsad hali to\u2018liq emas', missing: goal.readiness.missing });
     }
     const [{ n, mx }] = await query(
-      "SELECT COUNT(*)::int AS n, COALESCE(MAX(focus_order), 0)::int AS mx FROM lifeos.goals WHERE is_focus AND archived_at IS NULL AND status IN ('active','paused')",
+      `SELECT COUNT(*) FILTER (WHERE ${notClosed('g.space_id')})::int AS n, COALESCE(MAX(focus_order), 0)::int AS mx FROM lifeos.goals g WHERE is_focus AND archived_at IS NULL AND status IN ('active','paused')`,
     );
     if (n >= MAX_FOCUS) throw new HttpError(409, `Faol fokus ko'pi bilan ${MAX_FOCUS} ta. Avval bittasini fokusdan oling.`);
     await query('UPDATE lifeos.goals SET is_focus = true, focus_order = $2, updated_at = now() WHERE id = $1', [id, mx + 1]);

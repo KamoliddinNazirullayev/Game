@@ -644,6 +644,14 @@ export const MIGRATIONS = [
       "ALTER TABLE lifeos.money_entries ADD CONSTRAINT money_entries_kind_check CHECK (kind IN ('income','expense','transfer_in','transfer_out','debt_in','debt_out','exchange_in','exchange_out'))",
     ],
   },
+  {
+    version: 20,
+    name: 'close_adpulce',
+    statements: [
+      // AdPulce Agency yopildi (2027-01-02). Mijoz, vazifa va pul yozuvlari o'z joyida qoladi, Sozlamalardan qayta ochiladi.
+      "UPDATE lifeos.spaces SET archived_at = now() WHERE key = 'adpulce' AND archived_at IS NULL",
+    ],
+  },
 ];
 
 const LOCK_ID = 7270001;

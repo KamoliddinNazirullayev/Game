@@ -5,6 +5,7 @@ import { getSettings } from './settings.js';
 import { TASK_SELECT } from './tasks.js';
 import { dayTotals } from './time.js';
 import { recommend } from '../_lib/nextAction.js';
+import { notClosed } from '../_lib/closed.js';
 
 // Kunlik reja (Planning). Reja vazifalarning o'zini o'zgartirmaydi, faqat "bugun nima qilaman" degan tanlovni saqlaydi.
 // Bitta istisno: rejaga qo'shilgan vazifaning muddati bo'lmasa yoki keyinroq bo'lsa, muddati shu kun bo'ladi,
@@ -20,6 +21,7 @@ async function planItems(day) {
   return query(
     `SELECT * FROM (${TASK_SELECT}) t
      JOIN (SELECT task_id, is_mit, position, outcome FROM lifeos.daily_plan_items WHERE day = $1) i ON i.task_id = t.id
+     WHERE t.status IN ('done','cancelled') OR ${notClosed('t.space_id')}
      ORDER BY i.is_mit DESC, i.position, t.priority, t.id`,
     [day],
   );
@@ -29,7 +31,7 @@ async function planItems(day) {
 async function candidates(day) {
   const rows = await query(
     `SELECT t.*, (t.id IN (SELECT task_id FROM lifeos.daily_plan_items WHERE day = $2)) AS carried
-     FROM (${TASK_SELECT} AND ${OPEN}) t
+     FROM (${TASK_SELECT} AND ${OPEN} AND ${notClosed('t.space_id')}) t
      WHERE t.id NOT IN (SELECT task_id FROM lifeos.daily_plan_items WHERE day = $1)
        AND (t.status = 'in_progress' OR t.due_date <= $1 OR t.id IN (SELECT task_id FROM lifeos.daily_plan_items WHERE day = $2))
      ORDER BY t.priority, t.due_date NULLS LAST, t.id LIMIT 50`,
